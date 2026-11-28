@@ -119,6 +119,64 @@ void pbo_read_experimental_current(pbo_experimental_t *out, bool include_curve)
     g_free(p);
 }
 
+void pbo_read_fused_current(pbo_fused_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    uint32_t version = 0;
+    FILE *f = fopen(PM_PATH "pm_table_version", "rb");
+    if (!f) return;
+    if (fread(&version, sizeof(version), 1, f) != 1) version = 0;
+    fclose(f);
+    if (version != 0x00620205) return;
+    profiler_t *p = g_new0(profiler_t, 1);
+    if (topology(p))
+        pbo_read_fused(version, p->ncore, p->ngroup, out);
+    g_free(p);
+}
+
+/* Use the same physical-core discovery order as the existing PBO view.
+ * Read one value per SMT sibling, reject disagreements rather than
+ * silently choose a thread. Restrict row mapping to the validated
+ * contiguous 16-core / two-CCD topology. */
+void pbo_read_cppc_current(pbo_cppc_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    profiler_t *p = g_new0(profiler_t, 1);
+    if (!topology(p) || p->ncore != 16 || p->ngroup != 2) goto done;
+    for (int k = 0; k < 16; k++)
+        if (p->core_id[k] != k) goto done;
+    bool rank_conflict[MAX_CORES] = {false};
+    bool high_conflict[MAX_CORES] = {false};
+    for (int i = 0; i < p->ncpu; i++) {
+        int k = p->core[i], cpu = p->cpu[i];
+        char path[256];
+        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/amd_pstate_prefcore_ranking", cpu);
+        int rank = sysint(path);
+        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/amd_pstate_highest_perf", cpu);
+        int high = sysint(path);
+        if (high < 0) {
+            snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/acpi_cppc/highest_perf", cpu);
+            high = sysint(path);
+        }
+        if (rank > 0) {
+            if (out->ranking_valid[k] && out->ranking[k] != rank) rank_conflict[k] = true;
+            out->ranking[k] = rank;
+            out->ranking_valid[k] = true;
+        }
+        if (high > 0) {
+            if (out->highest_valid[k] && out->highest[k] != high) high_conflict[k] = true;
+            out->highest[k] = high;
+            out->highest_valid[k] = true;
+        }
+    }
+    for (int k = 0; k < 16; k++) {
+        if (rank_conflict[k]) out->ranking_valid[k] = false;
+        if (high_conflict[k]) out->highest_valid[k] = false;
+    }
+done:
+    g_free(p);
+}
+
 static gpointer burn(gpointer data)
 {
     worker_t *w = data;

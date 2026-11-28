@@ -26,3 +26,22 @@ on explicit Developer refresh. No setters, arbitrary command scanning, family
 fallback or inference of BIOS mode from matching CO values. The mailbox mutex
 serializes this application's requests, not other processes using the driver.
 PBO mode, independent stock Fmax and override getter remain unknown.
+
+## Next validation batch
+- RSMU 0xDC (GetPboFusedPowerLimit), 0xDB (GetPboFusedVrmVddTdcCurrent), 0xD9 (GetPboFusedVrmSocTdcCurrent): ZenStates-Core Zen4Settings / GetPboFusedLimits, inherited by Zen5Settings. Zero input. Exact existing platform gate; explicit refresh in Developer Mode only. Raw decimal and hex args[0], no unit conversion until validated. Abort on first failed request. No console output.
+- CPPC sysfs: amd_pstate_prefcore_ranking, amd_pstate_highest_perf, fallback acpi_cppc/highest_perf. Abstract units; no synthetic ordinal ranking, no MHz. Contiguous 16-core/two-L3 topology only for initial implementation, reject disagreement among SMT siblings.
+
+## Fused limit observation on 9950X
+
+0xDC returned 225000, 0xDB returned 160000 and 0xD9 returned 200000.
+PPT and VDD TDC are now displayed as 225 W and 160 A in CPU / Fused Limits,
+using the documented milli-unit interpretation. Fused PPT is not necessarily
+identical to the default active BIOS PPT. SoC TDC remains a raw developer-only
+field pending verification of its meaning. All three getters are sampled at
+startup and explicit PBO refresh, never in the live timer. No console output.
+
+CPU displays current, active limit and fused limit in one grid; EDC and thermal fused limits are N/A until a source is established. Utilization is retained in current-value tooltips. SoC TDC remains developer-only raw data.
+
+CPU grid now distinguishes VDD TDC and SoC TDC. SoC TDC current, active limit and fused limit remain N/A; raw 0xD9 remains developer-only. Separate SVI3 rail table consumes documented V/I fields through the existing PM decoder; power is estimated V×I, never substituted for TDC. Missing fields remain N/A.
+
+The raw 0xD9 response is shown only in Developer Mode in the SoC TDC / Fused Limit table cell, not as a separate row. Normal mode shows N/A pending validation.

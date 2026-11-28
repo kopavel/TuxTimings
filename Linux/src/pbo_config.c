@@ -20,7 +20,8 @@ static pthread_mutex_t mailbox_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool rsmu_get(int a, int c, uint32_t cmd, uint32_t args[6], uint32_t *status)
 {
     switch (cmd) {
-    case 0xd5: case 0x6d: case 0x6e: case 0x84: break;
+    case 0xd5: case 0x6d: case 0x6e: case 0x84:
+    case 0xdc: case 0xdb: case 0xd9: break;
     default: return false;
     }
     *status = 0;
@@ -164,4 +165,29 @@ void pbo_report_experimental(FILE *report, const pbo_experimental_t *out)
     }
     if (out->scalar_valid) fprintf(report, "# pbo_scalar_candidate=%.3f\n", (double)out->scalar);
     if (out->fmax_valid) fprintf(report, "# pbo_fmax_candidate_mhz=%u\n", out->fmax_mhz);
+}
+
+/* ZenStates-Core Zen4Settings (inherited by Zen5Settings) and
+ * GetPboFusedLimits: zero arguments, result in args[0].
+ * Do not infer a stock PPT or TDC from an unvalidated result. */
+void pbo_read_fused(uint32_t version, int cores, int groups, pbo_fused_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    if (version != co_getter.version || cores != co_getter.cores ||
+        groups != co_getter.groups) return;
+    pthread_mutex_lock(&mailbox_lock);
+    int a = open(PM_PATH "smu_args", O_RDWR | O_CLOEXEC);
+    int c = open(PM_PATH "rsmu_cmd", O_RDWR | O_CLOEXEC);
+    if (a >= 0 && c >= 0) {
+        static const uint32_t commands[PBO_FUSED_COUNT] = {0xdc, 0xdb, 0xd9};
+        for (unsigned i = 0; i < PBO_FUSED_COUNT; i++) {
+            uint32_t args[6] = {0};
+            if (!rsmu_get(a, c, commands[i], args, &out->status[i])) break;
+            out->received[i] = true;
+            memcpy(out->raw[i], args, sizeof(args));
+        }
+    }
+    if (a >= 0) close(a);
+    if (c >= 0) close(c);
+    pthread_mutex_unlock(&mailbox_lock);
 }

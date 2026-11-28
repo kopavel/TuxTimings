@@ -208,7 +208,13 @@ static void apply_scalar(smu_metrics_t *m, uint16_t metric, float v)
     case PM_M_VID_AGG:      m->vid = v;                                      break;
     case PM_M_IOD_HOTSPOT:
         m->iod_hotspot_c = v; m->has_iod_hotspot = true; break;
-    default: break; /* SVI3 rails, powers, FIT etc.: debug-table only */
+    case PM_M_SVI3_VDD_VOLT: m->svi3_voltage[0] = v; m->has_svi3_voltage[0] = true; break;
+    case PM_M_SVI3_VDD_CURR: m->svi3_current[0] = v; m->has_svi3_current[0] = true; break;
+    case PM_M_SVI3_SOC_VOLT: m->svi3_voltage[1] = v; m->has_svi3_voltage[1] = true; break;
+    case PM_M_SVI3_SOC_CURR: m->svi3_current[1] = v; m->has_svi3_current[1] = true; break;
+    case PM_M_SVI3_MISC_VOLT: m->svi3_voltage[2] = v; m->has_svi3_voltage[2] = true; break;
+    case PM_M_SVI3_MISC_CURR: m->svi3_current[2] = v; m->has_svi3_current[2] = true; break;
+    default: break; /* Remaining powers, FIT etc.: debug-table only */
     }
 }
 

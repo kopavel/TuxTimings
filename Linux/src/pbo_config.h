@@ -34,4 +34,21 @@ void pbo_read_experimental(uint32_t version, int cores, int groups,
 void pbo_read_experimental_current(pbo_experimental_t *out, bool include_curve);
 void pbo_report_experimental(FILE *report, const pbo_experimental_t *out);
 
+/* Source-documented but not yet hardware-validated RSMU getters.
+ * Results retain all six raw words, including on successful zero values. */
+#define PBO_FUSED_COUNT 3
+typedef struct {
+    bool received[PBO_FUSED_COUNT];
+    uint32_t status[PBO_FUSED_COUNT], raw[PBO_FUSED_COUNT][6];
+} pbo_fused_t;
+void pbo_read_fused(uint32_t version, int cores, int groups, pbo_fused_t *out);
+void pbo_read_fused_current(pbo_fused_t *out);
+
+/* CPPC values are abstract performance units, not MHz. */
+typedef struct {
+    int ranking[MAX_CORES], highest[MAX_CORES];
+    bool ranking_valid[MAX_CORES], highest_valid[MAX_CORES];
+} pbo_cppc_t;
+void pbo_read_cppc_current(pbo_cppc_t *out);
+
 #endif

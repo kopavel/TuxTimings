@@ -716,11 +716,65 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
         gtk_label_set_wrap(GTK_LABEL(w->lbl_tdie), TRUE);
         int r = 2;
         grid_row(g, r++, "VID:",     &w->lbl_vid);
-        grid_row(g, r++, "PPT:",     &w->lbl_pbo_ppt);
-        grid_row(g, r++, "TDC:",     &w->lbl_pbo_tdc);
-        grid_row(g, r++, "EDC:",     &w->lbl_pbo_edc);
-        grid_row(g, r++, "Thermal:", &w->lbl_pbo_thermal);
         gtk_box_append(GTK_BOX(temp_box), g);
+
+        GtkWidget *limits = gtk_grid_new();
+        gtk_grid_set_row_spacing(GTK_GRID(limits), 2);
+        gtk_grid_set_column_spacing(GTK_GRID(limits), 8);
+        gtk_widget_set_hexpand(limits, TRUE);
+        const char *headers[] = {"", "Current", "Limit", "Fused Limit"};
+        for (int c = 0; c < 4; c++) {
+            GtkWidget *label = make_label(headers[c], "label");
+            if (c > 0) gtk_label_set_xalign(GTK_LABEL(label), 1.0f);
+            gtk_grid_attach(GTK_GRID(limits), label, c, 0, 1, 1);
+        }
+        const char *names[] = {"PPT:", "VDD TDC:", "EDC:", "Thermal:", "SoC TDC:"};
+        GtkWidget **current[] = {&w->lbl_pbo_ppt, &w->lbl_pbo_tdc,
+                                &w->lbl_pbo_edc, &w->lbl_pbo_thermal,
+                                &w->lbl_soc_tdc_current};
+        const int rows[] = {1, 2, 4, 5, 3};
+        for (int i = 0; i < 5; i++) {
+            int row = rows[i];
+            gtk_grid_attach(GTK_GRID(limits), make_label(names[i], "label"), 0, row, 1, 1);
+            *current[i] = make_value("N/A");
+            w->lbl_cpu_limit[i] = make_value("N/A");
+            GtkWidget *fused = make_value("N/A");
+            if (i < 2) w->lbl_fused[i] = fused;
+            if (i == 4) w->lbl_soc_fused = fused;
+            gtk_label_set_xalign(GTK_LABEL(*current[i]), 1.0f);
+            gtk_label_set_xalign(GTK_LABEL(w->lbl_cpu_limit[i]), 1.0f);
+            gtk_label_set_xalign(GTK_LABEL(fused), 1.0f);
+            gtk_grid_attach(GTK_GRID(limits), *current[i], 1, row, 1, 1);
+            gtk_grid_attach(GTK_GRID(limits), w->lbl_cpu_limit[i], 2, row, 1, 1);
+            gtk_grid_attach(GTK_GRID(limits), fused, 3, row, 1, 1);
+        }
+        gtk_box_append(GTK_BOX(temp_box), limits);
+
+        GtkWidget *rails_box = make_section_box();
+        gtk_widget_set_vexpand(rails_box, FALSE);
+        gtk_widget_set_valign(rails_box, GTK_ALIGN_START);
+        gtk_box_append(GTK_BOX(rails_box), make_label("SVI3 Rail Telemetry", "section-title"));
+        GtkWidget *rails = gtk_grid_new();
+        gtk_grid_set_row_spacing(GTK_GRID(rails), 2);
+        gtk_grid_set_column_spacing(GTK_GRID(rails), 8);
+        const char *rail_headers[] = {"Rail", "Voltage", "Current", "Power"};
+        for (int c = 0; c < 4; c++) {
+            GtkWidget *label = make_label(rail_headers[c], "label");
+            if (c > 0) gtk_label_set_xalign(GTK_LABEL(label), 1.0f);
+            gtk_grid_attach(GTK_GRID(rails), label, c, 0, 1, 1);
+        }
+        const char *rail_names[] = {"VDD", "SoC", "MISC"};
+        for (int i = 0; i < 3; i++) {
+            gtk_grid_attach(GTK_GRID(rails), make_label(rail_names[i], "label"), 0, i+1, 1, 1);
+            for (int j = 0; j < 3; j++) {
+                w->lbl_svi3[i][j] = make_value("N/A");
+                gtk_label_set_xalign(GTK_LABEL(w->lbl_svi3[i][j]), 1.0f);
+                gtk_grid_attach(GTK_GRID(rails), w->lbl_svi3[i][j], j+1, i+1, 1, 1);
+            }
+            gtk_widget_set_tooltip_text(w->lbl_svi3[i][2], "Estimated power: measured voltage × current");
+        }
+        gtk_box_append(GTK_BOX(rails_box), rails);
+        gtk_box_append(GTK_BOX(temp_box), rails_box);
     }
     gtk_box_append(GTK_BOX(top), temp_box);
     gtk_box_append(GTK_BOX(vbox), top);
@@ -762,9 +816,39 @@ static void refresh_pbo_getters(app_widgets_t *w)
             if (x.curve_valid[i])
                 set_label_fmt(w->lbl_curve_shaper[i][t], x.curve[i][t] == 0 ? "%d" : "%+d", x.curve[i][t]);
             else set_label_text(w->lbl_curve_shaper[i][t], "N/A");
-    set_label_fmt(w->lbl_pbo_query_status, "GET status: %02X / %02X / %02X",
-                  x.status[0], x.status[1], x.status[2]);
+}
 
+/* Fused limits are static: read at startup or explicit configuration
+ * refresh, never from the live CPU telemetry timer. */
+static void refresh_cpu_fused(app_widgets_t *w)
+{
+    pbo_fused_t x;
+    pbo_read_fused_current(&x);
+    for (int i = 0; i < 2; i++) {
+        if (x.received[i] && x.raw[i][0] > 0 && x.raw[i][0] <= 2000000u) {
+            set_label_fmt(w->lbl_fused[i], "%.3g %s",
+                          x.raw[i][0] / 1000.0, i == 0 ? "W" : "A");
+            char raw[64];
+            snprintf(raw, sizeof(raw), "RSMU 0x%02X: %u (0x%08X)",
+                     i == 0 ? 0xDC : 0xDB, x.raw[i][0], x.raw[i][0]);
+            gtk_widget_set_tooltip_text(w->lbl_fused[i], raw);
+        } else {
+            set_label_text(w->lbl_fused[i], "N/A");
+            gtk_widget_set_tooltip_text(w->lbl_fused[i], NULL);
+        }
+    }
+    /* SoC TDC is not yet semantically validated. Keep the raw response
+     * in the existing table cell, only in developer mode. */
+    if (developer_enabled && x.received[2]) {
+        set_label_fmt(w->lbl_soc_fused, "%.3g A", x.raw[2][0] / 1000.0);
+        char raw[96];
+        snprintf(raw, sizeof(raw), "Unverified SoC TDC; assumed mA: RSMU 0xD9 = %u (0x%08X)",
+                 x.raw[2][0], x.raw[2][0]);
+        gtk_widget_set_tooltip_text(w->lbl_soc_fused, raw);
+    } else {
+        set_label_text(w->lbl_soc_fused, "N/A");
+        gtk_widget_set_tooltip_text(w->lbl_soc_fused, NULL);
+    }
 }
 
 static void refresh_pbo(app_widgets_t *w)
@@ -779,12 +863,20 @@ static void refresh_pbo(app_widgets_t *w)
     if (cnt > MAX_CORES) cnt = MAX_CORES;
 
     pm_read_co_current(values, valid);
+    pbo_cppc_t cppc;
+    pbo_read_cppc_current(&cppc);
     float fmax = 0.0f;
     for (int i = 0; i < MAX_CORES; i++) {
         gboolean show = i < cnt || valid[i];
         gtk_widget_set_visible(w->lbl_pbo_core[i], show);
         gtk_widget_set_visible(w->lbl_core_co[i], show);
         gtk_widget_set_visible(w->lbl_core_fmax[i], show);
+        gtk_widget_set_visible(w->lbl_core_cppc[i], show);
+        gtk_widget_set_visible(w->lbl_core_highest[i], show);
+        if (cppc.ranking_valid[i]) set_label_fmt(w->lbl_core_cppc[i], "%d", cppc.ranking[i]);
+        else set_label_text(w->lbl_core_cppc[i], "N/A");
+        if (cppc.highest_valid[i]) set_label_fmt(w->lbl_core_highest[i], "%d", cppc.highest[i]);
+        else set_label_text(w->lbl_core_highest[i], "N/A");
         if (valid[i]) {
             set_label_fmt(w->lbl_core_co[i], values[i] == 0 ? "%d" : "%+d", values[i]);
         } else {
@@ -809,6 +901,7 @@ static void on_pbo_refresh(GtkButton *button, gpointer data)
     (void)button;
     refresh_pbo(data);
     refresh_pbo_getters(data);
+    refresh_cpu_fused(data);
 }
 
 static GtkWidget *build_pbo_tab(app_widgets_t *w)
@@ -828,8 +921,8 @@ static GtkWidget *build_pbo_tab(app_widgets_t *w)
     GtkWidget *g = gtk_grid_new();
     gtk_grid_set_row_spacing(GTK_GRID(g), 2);
     gtk_grid_set_column_spacing(GTK_GRID(g), 8);
-    const char *hdr[] = {"Core", "CO", "Fmax (MHz)"};
-    for (int c = 0; c < 3; c++) {
+    const char *hdr[] = {"Core", "CO", "Fmax (MHz)", "Rank", "Perf"};
+    for (int c = 0; c < 5; c++) {
         GtkWidget *header = make_label(hdr[c], "label");
         if (c > 0) gtk_label_set_xalign(GTK_LABEL(header), 1.0f);
         gtk_grid_attach(GTK_GRID(g), header, c, 0, 1, 1);
@@ -840,14 +933,20 @@ static GtkWidget *build_pbo_tab(app_widgets_t *w)
         w->lbl_pbo_core[i] = make_label(lbl, "label");
         w->lbl_core_co[i] = make_value("N/A");
         w->lbl_core_fmax[i] = make_value("N/A");
+        w->lbl_core_cppc[i] = make_value("N/A");
+        w->lbl_core_highest[i] = make_value("N/A");
+        gtk_label_set_xalign(GTK_LABEL(w->lbl_core_cppc[i]), 1.0f);
+        gtk_label_set_xalign(GTK_LABEL(w->lbl_core_highest[i]), 1.0f);
         gtk_label_set_xalign(GTK_LABEL(w->lbl_core_co[i]), 1.0f);
         gtk_label_set_xalign(GTK_LABEL(w->lbl_core_fmax[i]), 1.0f);
         gtk_grid_attach(GTK_GRID(g), w->lbl_pbo_core[i], 0, i+1, 1, 1);
         gtk_grid_attach(GTK_GRID(g), w->lbl_core_co[i], 1, i+1, 1, 1);
         gtk_grid_attach(GTK_GRID(g), w->lbl_core_fmax[i], 2, i+1, 1, 1);
+        gtk_grid_attach(GTK_GRID(g), w->lbl_core_cppc[i], 3, i+1, 1, 1);
+        gtk_grid_attach(GTK_GRID(g), w->lbl_core_highest[i], 4, i+1, 1, 1);
     }
     gtk_box_append(GTK_BOX(left), g);
-    GtkWidget *legend = make_label("CO — Curve Optimizer margin. Fmax — configured boost ceiling, not dynamic frequency.", "label");
+    GtkWidget *legend = make_label("CO — Curve Optimizer. Fmax — configured boost ceiling. Rank / Perf — CPPC priority and highest performance (abstract units).", "label");
     gtk_label_set_wrap(GTK_LABEL(legend), TRUE);
     gtk_box_append(GTK_BOX(left), legend);
     gtk_box_append(GTK_BOX(top), left);
@@ -917,9 +1016,6 @@ static GtkWidget *build_pbo_tab(app_widgets_t *w)
     for (int i = 0; i < 2; i++)
         gtk_label_set_xalign(GTK_LABEL(w->lbl_pbo_candidate[i]), 1.0f);
     gtk_box_append(GTK_BOX(w->pbo_candidates_box), candidate_grid);
-    w->lbl_pbo_query_status = make_label("Experimental GETs: use Refresh configuration", "label");
-    gtk_label_set_wrap(GTK_LABEL(w->lbl_pbo_query_status), TRUE);
-    gtk_box_append(GTK_BOX(w->pbo_candidates_box), w->lbl_pbo_query_status);
     GtkWidget *candidate_note = make_label("PM words: possible CCD boost ceilings. Exact meaning remains under investigation.", "label");
     gtk_label_set_wrap(GTK_LABEL(candidate_note), TRUE);
     gtk_box_append(GTK_BOX(w->pbo_candidates_box), candidate_note);
@@ -1937,7 +2033,9 @@ static void refresh_ui(app_widgets_t *w)
                 snprintf(util, sizeof(util), "  (%.0f%%)",
                          100.0 * m->ppt_w / m->ppt_limit_w);
         } else snprintf(lim, sizeof(lim), "N/A");
-        set_label_fmt(w->lbl_pbo_ppt, "%s / %s%s", cur, lim, util);
+        set_label_text(w->lbl_pbo_ppt, cur);
+        set_label_text(w->lbl_cpu_limit[0], lim);
+        gtk_widget_set_tooltip_text(w->lbl_pbo_ppt, util[0] ? util : NULL);
 
         util[0] = '\0';
         if (m->has_tdc_current) snprintf(cur, sizeof(cur), "%.2fA", (double)m->tdc_current_a);
@@ -1948,7 +2046,9 @@ static void refresh_ui(app_widgets_t *w)
                 snprintf(util, sizeof(util), "  (%.0f%%)",
                          100.0 * m->tdc_current_a / m->tdc_limit_a);
         } else snprintf(lim, sizeof(lim), "N/A");
-        set_label_fmt(w->lbl_pbo_tdc, "%s / %s%s", cur, lim, util);
+        set_label_text(w->lbl_pbo_tdc, cur);
+        set_label_text(w->lbl_cpu_limit[1], lim);
+        gtk_widget_set_tooltip_text(w->lbl_pbo_tdc, util[0] ? util : NULL);
 
         util[0] = '\0';
         if (m->has_edc_current) snprintf(cur, sizeof(cur), "%.2fA", (double)m->edc_current_a);
@@ -1959,21 +2059,32 @@ static void refresh_ui(app_widgets_t *w)
                 snprintf(util, sizeof(util), "  (%.0f%%)",
                          100.0 * m->edc_current_a / m->edc_limit_a);
         } else snprintf(lim, sizeof(lim), "N/A");
-        set_label_fmt(w->lbl_pbo_edc, "%s / %s%s", cur, lim, util);
+        set_label_text(w->lbl_pbo_edc, cur);
+        set_label_text(w->lbl_cpu_limit[2], lim);
+        gtk_widget_set_tooltip_text(w->lbl_pbo_edc, util[0] ? util : NULL);
 
-        if (m->has_thermal_limit) {
-            /* current temp lives HERE (vs limit); the duplicate Tdie is
-             * suppressed from the Temps blob (same sensor on Zen 4/5) */
-            float now = m->has_tctl ? m->tctl_c : m->cpu_temp_c;
-            if (now > 0.0f)
-                set_label_fmt(w->lbl_pbo_thermal, "%.1f / %.0f\xC2\xB0""C",
-                              (double)now, (double)m->thermal_limit_c);
-            else
-                set_label_fmt(w->lbl_pbo_thermal, "N/A / %.0f\xC2\xB0""C",
-                              (double)m->thermal_limit_c);
-        } else {
+        float now = m->has_tctl ? m->tctl_c : m->cpu_temp_c;
+        if (now > 0.0f)
+            set_label_fmt(w->lbl_pbo_thermal, "%.1f°C", (double)now);
+        else
             set_label_text(w->lbl_pbo_thermal, "N/A");
-        }
+        if (m->has_thermal_limit)
+            set_label_fmt(w->lbl_cpu_limit[3], "%.0f°C", (double)m->thermal_limit_c);
+        else
+            set_label_text(w->lbl_cpu_limit[3], "N/A");
+    }
+
+    /* Documented SVI3 rail telemetry, independent of TDC accounting. */
+    for (int i = 0; i < 3; i++) {
+        if (m->has_svi3_voltage[i])
+            set_label_fmt(w->lbl_svi3[i][0], "%.3f V", (double)m->svi3_voltage[i]);
+        else set_label_text(w->lbl_svi3[i][0], "N/A");
+        if (m->has_svi3_current[i])
+            set_label_fmt(w->lbl_svi3[i][1], "%.2f A", (double)m->svi3_current[i]);
+        else set_label_text(w->lbl_svi3[i][1], "N/A");
+        if (m->has_svi3_voltage[i] && m->has_svi3_current[i])
+            set_label_fmt(w->lbl_svi3[i][2], "%.1f W", (double)m->svi3_voltage[i] * m->svi3_current[i]);
+        else set_label_text(w->lbl_svi3[i][2], "N/A");
     }
 
     /* Fans */
@@ -2041,7 +2152,10 @@ static void on_developer_toggled(GSimpleAction *action, GVariant *value, gpointe
     g_simple_action_set_state(action, value);
     if (!developer_config_save(developer_enabled))
         g_warning("TuxTimings: could not save developer mode preference");
-    if (w) refresh_pbo_candidates(w);
+    if (w) {
+        refresh_pbo_candidates(w);
+        refresh_cpu_fused(w);
+    }
     refresh_developer();
 }
 
@@ -2492,6 +2606,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     refresh_ui(w);
     refresh_pbo(w);
     refresh_pbo_getters(w);
+    refresh_cpu_fused(w);
     refresh_developer();
 
     /* 1-second refresh timer */

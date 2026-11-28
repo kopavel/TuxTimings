@@ -97,9 +97,14 @@ typedef struct {
     /* PBO tab — configuration snapshot */
     GtkWidget *lbl_pbo_core[MAX_CORES], *lbl_core_co[MAX_CORES];
     GtkWidget *lbl_core_fmax[MAX_CORES];
+    GtkWidget *lbl_core_cppc[MAX_CORES], *lbl_core_highest[MAX_CORES];
+    GtkWidget *lbl_fused[2];
+    GtkWidget *lbl_cpu_limit[5];
+    GtkWidget *lbl_soc_tdc_current, *lbl_soc_fused;
+    GtkWidget *lbl_svi3[3][3];
     GtkWidget *lbl_config_fmax;
     GtkWidget *pbo_candidates_box, *lbl_pbo_candidate[2];
-    GtkWidget *lbl_pbo_scalar, *lbl_pbo_smu_fmax, *lbl_curve_shaper[5][3], *lbl_pbo_query_status;
+    GtkWidget *lbl_pbo_scalar, *lbl_pbo_smu_fmax, *lbl_curve_shaper[5][3];
 
     /* Benchmark tab — RAM */
     GtkWidget *btn_bench_run;

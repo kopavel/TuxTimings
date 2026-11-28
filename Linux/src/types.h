@@ -66,6 +66,9 @@ typedef struct {
     float edc_current_a;   bool has_edc_current;
     float thermal_limit_c; bool has_thermal_limit;
     bool  has_socket_power;
+    /* Documented SVI3 rail telemetry: VDD, SOC, MISC. */
+    float svi3_voltage[3], svi3_current[3];
+    bool has_svi3_voltage[3], has_svi3_current[3];
     /* Voltages */
     float vcore, vsoc, vddp, vddg_ccd, vddg_iod, vdd_misc;
     float cpu_vddio, mem_vdd, mem_vddq, mem_vpp;

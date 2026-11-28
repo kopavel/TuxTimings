@@ -69,6 +69,8 @@ typedef struct {
     /* Documented SVI3 rail telemetry: VDD, SOC, MISC. */
     float svi3_voltage[3], svi3_current[3];
     bool has_svi3_voltage[3], has_svi3_current[3];
+    float svi3_power[3], svi3_temp[3];
+    bool has_svi3_power[3], has_svi3_temp[3];
     /* Voltages */
     float vcore, vsoc, vddp, vddg_ccd, vddg_iod, vdd_misc;
     float cpu_vddio, mem_vdd, mem_vddq, mem_vpp;

@@ -757,8 +757,8 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
         GtkWidget *rails = gtk_grid_new();
         gtk_grid_set_row_spacing(GTK_GRID(rails), 2);
         gtk_grid_set_column_spacing(GTK_GRID(rails), 8);
-        const char *rail_headers[] = {"Rail", "Voltage", "Current", "Power"};
-        for (int c = 0; c < 4; c++) {
+        const char *rail_headers[] = {"Rail", "Voltage", "Current", "Power", "VRM Temp"};
+        for (int c = 0; c < 5; c++) {
             GtkWidget *label = make_label(rail_headers[c], "label");
             if (c > 0) gtk_label_set_xalign(GTK_LABEL(label), 1.0f);
             gtk_grid_attach(GTK_GRID(rails), label, c, 0, 1, 1);
@@ -766,12 +766,12 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
         const char *rail_names[] = {"VDD", "SoC", "MISC"};
         for (int i = 0; i < 3; i++) {
             gtk_grid_attach(GTK_GRID(rails), make_label(rail_names[i], "label"), 0, i+1, 1, 1);
-            for (int j = 0; j < 3; j++) {
+            for (int j = 0; j < 4; j++) {
                 w->lbl_svi3[i][j] = make_value("N/A");
                 gtk_label_set_xalign(GTK_LABEL(w->lbl_svi3[i][j]), 1.0f);
                 gtk_grid_attach(GTK_GRID(rails), w->lbl_svi3[i][j], j+1, i+1, 1, 1);
             }
-            gtk_widget_set_tooltip_text(w->lbl_svi3[i][2], "Estimated power: measured voltage × current");
+            gtk_widget_set_tooltip_text(w->lbl_svi3[i][2], "Native SMU rail power when available; otherwise estimated voltage × current");
         }
         gtk_box_append(GTK_BOX(rails_box), rails);
         gtk_box_append(GTK_BOX(temp_box), rails_box);
@@ -793,7 +793,7 @@ static void refresh_pbo_candidates(app_widgets_t *w)
     backend_read_pbo_candidates(&data);
     for (int i = 0; i < 2; i++) {
         if (data.valid[i])
-            set_label_fmt(w->lbl_pbo_candidate[i], "%.6g", (double)data.word[i]);
+            set_label_fmt(w->lbl_pbo_candidate[i], "%.0f MHz", 1000.0 * data.word[i]);
         else
             set_label_text(w->lbl_pbo_candidate[i], "N/A");
     }
@@ -1011,8 +1011,8 @@ static GtkWidget *build_pbo_tab(app_widgets_t *w)
     gtk_box_append(GTK_BOX(w->pbo_candidates_box), make_label("PBO Candidates (Unverified)", "section-title"));
     GtkWidget *candidate_grid = gtk_grid_new();
     gtk_grid_set_column_spacing(GTK_GRID(candidate_grid), 8);
-    grid_row(candidate_grid, 0, "PM[609]:", &w->lbl_pbo_candidate[0]);
-    grid_row(candidate_grid, 1, "PM[610]:", &w->lbl_pbo_candidate[1]);
+    grid_row(candidate_grid, 0, "CCD0 ceiling (609):", &w->lbl_pbo_candidate[0]);
+    grid_row(candidate_grid, 1, "CCD1 ceiling (610):", &w->lbl_pbo_candidate[1]);
     for (int i = 0; i < 2; i++)
         gtk_label_set_xalign(GTK_LABEL(w->lbl_pbo_candidate[i]), 1.0f);
     gtk_box_append(GTK_BOX(w->pbo_candidates_box), candidate_grid);
@@ -2082,9 +2082,19 @@ static void refresh_ui(app_widgets_t *w)
         if (m->has_svi3_current[i])
             set_label_fmt(w->lbl_svi3[i][1], "%.2f A", (double)m->svi3_current[i]);
         else set_label_text(w->lbl_svi3[i][1], "N/A");
-        if (m->has_svi3_voltage[i] && m->has_svi3_current[i])
+        if (m->has_svi3_power[i]) {
+            set_label_fmt(w->lbl_svi3[i][2], "%.1f W", (double)m->svi3_power[i]);
+            gtk_widget_set_tooltip_text(w->lbl_svi3[i][2], "Native SMU rail power");
+        } else if (m->has_svi3_voltage[i] && m->has_svi3_current[i]) {
             set_label_fmt(w->lbl_svi3[i][2], "%.1f W", (double)m->svi3_voltage[i] * m->svi3_current[i]);
-        else set_label_text(w->lbl_svi3[i][2], "N/A");
+            gtk_widget_set_tooltip_text(w->lbl_svi3[i][2], "Estimated power: voltage × current");
+        } else {
+            set_label_text(w->lbl_svi3[i][2], "N/A");
+            gtk_widget_set_tooltip_text(w->lbl_svi3[i][2], NULL);
+        }
+        if (m->has_svi3_temp[i])
+            set_label_fmt(w->lbl_svi3[i][3], "%.0f°C", (double)m->svi3_temp[i]);
+        else set_label_text(w->lbl_svi3[i][3], "N/A");
     }
 
     /* Fans */

@@ -29,6 +29,7 @@ static bool scalar_ok(uint16_t m, float v)
     switch (m) {
     case PM_M_PPT_LIMIT: case PM_M_SOCKET_POWER: case PM_M_CPU_POWER:
     case PM_M_SOC_POWER:  case PM_M_VDDIO_POWER: case PM_M_VDD18_POWER:
+    case PM_M_SVI3_VDD_POWER: case PM_M_SVI3_SOC_POWER: case PM_M_SVI3_MISC_POWER:
     case PM_M_PPT_CURRENT:
         return v > 0.0f && v <= 5000.0f;
     case PM_M_TDC_LIMIT:  case PM_M_TDC_CURRENT:
@@ -39,7 +40,7 @@ static bool scalar_ok(uint16_t m, float v)
     case PM_M_THM_LIMIT:
         return v >= 20.0f && v <= 125.0f;
     case PM_M_TCTL: case PM_M_IOD_HOTSPOT:
-    case PM_M_SVI3_VDD_TEMP: case PM_M_SVI3_SOC_TEMP:
+    case PM_M_SVI3_VDD_TEMP: case PM_M_SVI3_SOC_TEMP: case PM_M_SVI3_MISC_TEMP:
         return v > 0.0f && v <= 125.0f;
     case PM_M_VID_AGG: case PM_M_VID_LIMIT:
         return v >= 0.2f && v <= 2.0f;
@@ -214,6 +215,11 @@ static void apply_scalar(smu_metrics_t *m, uint16_t metric, float v)
     case PM_M_SVI3_SOC_CURR: m->svi3_current[1] = v; m->has_svi3_current[1] = true; break;
     case PM_M_SVI3_MISC_VOLT: m->svi3_voltage[2] = v; m->has_svi3_voltage[2] = true; break;
     case PM_M_SVI3_MISC_CURR: m->svi3_current[2] = v; m->has_svi3_current[2] = true; break;
+    case PM_M_SVI3_VDD_POWER: m->svi3_power[0] = v; m->has_svi3_power[0] = true; break;
+    case PM_M_SVI3_VDD_TEMP: m->svi3_temp[0] = v; m->has_svi3_temp[0] = true; break;
+    case PM_M_SVI3_SOC_POWER: m->svi3_power[1] = v; m->has_svi3_power[1] = true; break;
+    case PM_M_SVI3_SOC_TEMP: m->svi3_temp[1] = v; m->has_svi3_temp[1] = true; break;
+    case PM_M_SVI3_MISC_POWER: m->svi3_power[2] = v; m->has_svi3_power[2] = true; break;
     default: break; /* Remaining powers, FIT etc.: debug-table only */
     }
 }

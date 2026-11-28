@@ -101,7 +101,7 @@ typedef struct {
     GtkWidget *lbl_fused[2];
     GtkWidget *lbl_cpu_limit[5];
     GtkWidget *lbl_soc_tdc_current, *lbl_soc_fused;
-    GtkWidget *lbl_svi3[3][3];
+    GtkWidget *lbl_svi3[3][4];
     GtkWidget *lbl_config_fmax;
     GtkWidget *pbo_candidates_box, *lbl_pbo_candidate[2];
     GtkWidget *lbl_pbo_scalar, *lbl_pbo_smu_fmax, *lbl_curve_shaper[5][3];

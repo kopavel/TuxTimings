@@ -45,3 +45,6 @@ CPU displays current, active limit and fused limit in one grid; EDC and thermal 
 CPU grid now distinguishes VDD TDC and SoC TDC. SoC TDC current, active limit and fused limit remain N/A; raw 0xD9 remains developer-only. Separate SVI3 rail table consumes documented V/I fields through the existing PM decoder; power is estimated V×I, never substituted for TDC. Missing fields remain N/A.
 
 The raw 0xD9 response is shown only in Developer Mode in the SoC TDC / Fused Limit table cell, not as a separate row. Normal mode shows N/A pending validation.
+
+## SVI3 dump verification (0x620205 only)
+Two 480-sample profiles (default and +200 MHz PBO) show exact equality of float values at 20/51, 21/56, 22/61 in all 960 samples. V×I correlation with native power exceeds 0.999997 for each rail in both profiles; MISC current index 60 correlates with native power at >0.9999999999 after multiplication by index 59 voltage. Index 62 ranges 43–48 C but VRM identity remains a candidate. Use native power when mapped, calculated fallback elsewhere. CCD 609/610 move from 5725/5450 to 5925/5650 MHz, remain developer-only ceiling candidates; default peak clocks match, PBO observed peak clocks are lower (5825/5577.5 MHz).

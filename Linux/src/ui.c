@@ -1655,6 +1655,8 @@ static gboolean on_refresh(gpointer user_data)
     return G_SOURCE_CONTINUE;
 }
 
+void on_pm_profiler(GtkButton *button, gpointer parent);
+
 /* Debug dump button clicked */
 static void on_debug_dump(GtkButton *btn, gpointer user_data)
 {
@@ -1959,6 +1961,9 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     GtkWidget *btn_debug = gtk_button_new_with_label("Debug");
     g_signal_connect(btn_debug, "clicked", G_CALLBACK(on_debug_dump), w->window);
     gtk_box_append(GTK_BOX(header_top), btn_debug);
+    GtkWidget *btn_profiler = gtk_button_new_with_label("PM Profiler");
+    g_signal_connect(btn_profiler, "clicked", G_CALLBACK(on_pm_profiler), w->window);
+    gtk_box_append(GTK_BOX(header_top), btn_profiler);
     gtk_box_append(GTK_BOX(header), header_top);
 
     w->lbl_codename = make_label("", "header-muted");

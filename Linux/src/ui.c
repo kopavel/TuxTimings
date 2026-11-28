@@ -2,6 +2,7 @@
 #include "backend.h"
 #include "bench.h"
 #include "pi_bench.h"
+#include "theme_config.h"
 #include <stdio.h>
 #include <string.h>
 #include <locale.h>
@@ -9,14 +10,43 @@
 
 void pm_read_co_current(int values[MAX_CORES], bool valid[MAX_CORES]);
 
-/* ── CSS theme (GitHub dark) ────────────────────────────────────────── */
+/* ── GTK theme integration ──────────────────────────────────────────── */
 
 #define APP_VERSION "v1.0.5"
 
 /* float→double promotion in variadic snprintf calls is harmless here */
 #pragma GCC diagnostic ignored "-Wdouble-promotion"
 
+/* Keep application typography and layout, but use the active GTK palette.
+ * Do not paint native buttons, tabs, popovers or text views with a separate
+ * hard-coded dark background. In particular, GTK's backdrop foreground
+ * must not be combined with a background from a different theme. */
 static const char *css_data =
+    ".header-title { color: @theme_fg_color; font-size: 1.1em; font-weight: bold; }\n"
+    ".header-muted { color: @theme_fg_color; font-size: 0.85em; }\n"
+    ".footer-muted { color: @theme_fg_color; font-size: 0.8em; }\n"
+    ".section-title { color: @theme_text_color; font-size: 0.9em; font-weight: bold; }\n"
+    ".label { color: @theme_text_color; font-size: 0.85em; min-height: 1.4em; }\n"
+    ".value-highlight { color: @theme_text_color; font-weight: bold; font-size: 0.85em; min-height: 1.4em; }\n"
+    ".section-box { background-color: @theme_base_color; border: 1px solid alpha(@theme_fg_color, 0.16); border-radius: 6px; padding: 8px; }\n"
+    "notebook > header > tabs > tab { padding: 6px 12px; font-size: 0.9em; }\n"
+    "dropdown { font-size: 0.9em; }\n"
+    "button { font-size: 0.85em; }\n"
+    /* Some GTK themes use negative slider margins, which can produce
+     * negative minimum sizes in compact/overlay scrollbars. */
+    "scrollbar slider { min-width: 8px; min-height: 8px; margin: 0; }\n"
+    /* Keep ordinary controls legible while unfocused, without overriding
+     * native disabled, selected or popup-row appearance. */
+    "button:backdrop:not(:disabled):not(:checked), "
+    "button:backdrop:not(:disabled):not(:checked) label, "
+    "dropdown:backdrop:not(:disabled) > button:not(:disabled), "
+    "dropdown:backdrop:not(:disabled) > button:not(:disabled) label, "
+    "notebook > header > tabs > tab:backdrop:not(:disabled):not(:checked), "
+    "notebook > header > tabs > tab:backdrop:not(:disabled):not(:checked) label "
+    "{ color: @theme_fg_color; }\n";
+
+/* Original TuxTimings CSS as used before the theme refactor. */
+static const char *original_css =
     "window { background-color: #0D1117; }\n"
     ".header-title { color: #E6EDF3; font-size: 1.1em; font-weight: bold; }\n"
     ".header-muted { color: #8B949E; font-size: 0.85em; }\n"
@@ -37,12 +67,30 @@ static const char *css_data =
     "popover > contents { background-color: #161B22; background-image: none; color: #E6EDF3; box-shadow: none; }\n"
     "popover list, popover list row { background-color: #161B22; background-image: none; color: #E6EDF3; }\n"
     "popover list row:hover { background-color: #21262D; background-image: none; color: #E6EDF3; }\n"
+    /* GtkDropDown uses a GtkListView, not a GtkListBox. Keep its popup
+     * visually consistent with the collapsed selector, including selected
+     * rows, checkmarks and the backdrop state. Only custom dark themes. */
+    "dropdown > popover { background: transparent; border: none; box-shadow: none; }\n"
+    "dropdown > popover > contents { background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 3px; box-shadow: none; }\n"
+    "dropdown > popover listview, dropdown > popover listview:backdrop { background: #161B22; color: #E6EDF3; }\n"
+    "dropdown > popover listview row, dropdown > popover listview row:backdrop "
+    "{ background: #161B22; color: #E6EDF3; border: none; border-radius: 4px; box-shadow: none; margin: 0; padding: 4px 8px; min-height: 0; }\n"
+    "dropdown > popover listview row:hover, dropdown > popover listview row:hover:backdrop "
+    "{ background: #21262D; color: #E6EDF3; }\n"
+    "dropdown > popover listview row:selected, dropdown > popover listview row:selected:backdrop, "
+    "dropdown > popover listview row:selected:hover, dropdown > popover listview row:selected:focus "
+    "{ background: #30363D; color: #E6EDF3; }\n"
+    "dropdown > popover listview row label, dropdown > popover listview row:backdrop label "
+    "{ color: #E6EDF3; font-size: 0.85em; font-weight: normal; margin: 0; padding: 0; }\n"
+    "dropdown > popover listview row image { color: #3FB950; }\n"
     "popover list row:selected, popover list row:selected:focus, popover list row:selected:hover { background-color: #30363D; background-image: none; color: #E6EDF3; }\n"
     "popover entry, dropdown > popover entry { background-color: #0D1117; background-image: none; color: #E6EDF3; border: 1px solid #30363D; box-shadow: none; }\n"
-    "arrow { color: #E6EDF3; }\n"
-    "popover arrow { color: #161B22; background-color: #161B22; background-image: none; border-color: #30363D; }\n"
+    "dropdown > button arrow { color: #E6EDF3; }\n"
+    "popover > arrow { color: #161B22; background-color: #161B22; background-image: none; border-color: #30363D; }\n"
     "scrolledwindow { background: transparent; }\n"
     "textview, textview text { background-color: #0D1117; background-image: none; color: #E6EDF3; }\n"
+    "textview.diagnostic-view, textview.diagnostic-view text, textview.diagnostic-view:backdrop, textview.diagnostic-view:backdrop text "
+    "{ background-color: #161B22; color: #E6EDF3; background-image: none; }\n"
     "scrollbar slider { background-color: #30363D; border-radius: 4px; min-width: 6px; min-height: 6px; margin: 0; border-width: 0; }\n"
     "button { background-color: #21262D; background-image: none; box-shadow: none; color: #E6EDF3; border: 1px solid #30363D; border-radius: 6px; padding: 4px 12px; font-size: 0.85em; }\n"
     "button:hover { background-color: #30363D; background-image: none; }\n"
@@ -53,22 +101,137 @@ static const char *css_data =
     ".compact .value-highlight { color: #3FB950; font-size: 0.85em; min-height: 1.4em; }\n"
     ".compact .section-title { color: #C9D1D9; font-size: 0.9em; font-weight: bold; }\n"
     ".compact .section-box { background-color: #161B22; border-radius: 6px; padding: 8px; }\n"
-    ".compact .footer-muted { font-size: 0.8em; }\n";
+    ".compact .footer-muted { font-size: 0.8em; }\n"
+    /* Original appearance: fix foregrounds of native child labels without
+     * changing the notebook geometry or its normal-state decorations. */
+    "notebook > header > tabs > tab label, notebook > header > tabs > tab:backdrop label { color: #8B949E; }\n"
+    "notebook > header > tabs > tab:checked label, notebook > header > tabs > tab:checked:backdrop label { color: #E6EDF3; }\n"
+    "notebook > header > tabs > tab:backdrop { color: #8B949E; }\n"
+    "notebook > header > tabs > tab:checked:backdrop { color: #E6EDF3; }\n"
+    "button:not(:disabled) label, button:backdrop:not(:disabled), button:backdrop:not(:disabled) label { color: #E6EDF3; }\n"
+    "dropdown > button:not(:disabled) label, dropdown > button:backdrop:not(:disabled) label { color: #E6EDF3; }\n"
+    "dropdown > button { font-size: 1em; }\n"
+    "dropdown > popover listview row label, dropdown > popover listview row:backdrop label { font-size: 1em; }\n"
+    "popover modelbutton, popover modelbutton label, popover modelbutton:backdrop label, "
+    "popover list row label, popover list row:backdrop label { color: #E6EDF3; }\n"
+    /* The menu's outer node is transparent; only contents draws a frame.
+     * Cover initial, keyboard-focused and pressed states, not just hover. */
+    "popover.app-menu-popup, popover.app-menu-popup:backdrop { background: transparent; border: none; box-shadow: none; }\n"
+    "popover.app-menu-popup > contents, popover.app-menu-popup:backdrop > contents "
+    "{ background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 4px; box-shadow: none; }\n"
+    "popover.app-menu-popup > arrow { background: #161B22; border-color: #30363D; box-shadow: none; }\n"
+    "popover.app-menu-popup modelbutton arrow { color: #E6EDF3; }\n"
+    "popover.app-menu-popup modelbutton, popover.app-menu-popup modelbutton:backdrop "
+    "{ background: transparent; color: #E6EDF3; border: none; box-shadow: none; border-radius: 4px; }\n"
+    "popover.app-menu-popup modelbutton:hover, popover.app-menu-popup modelbutton:focus, "
+    "popover.app-menu-popup modelbutton:focus-visible, popover.app-menu-popup modelbutton:active, "
+    "popover.app-menu-popup modelbutton:selected "
+    "{ background: #30363D; color: #E6EDF3; box-shadow: none; }\n"
+    "popover.app-menu-popup modelbutton label { color: #E6EDF3; }\n"
+    "popover.app-menu-popup modelbutton image, popover.app-menu-popup modelbutton check, "
+    "popover.app-menu-popup modelbutton radio { color: #E6EDF3; }\n"
+    "popover.app-menu-popup modelbutton:disabled label { color: #8B949E; }\n"
+    "menubutton.app-menu-button > button:checked, menubutton.app-menu-button > button:checked:backdrop, "
+    "menubutton.app-menu-button > button:active { background: #30363D; color: #E6EDF3; border-color: #30363D; box-shadow: none; }\n"
+    "scrollbar slider { min-width: 8px; min-height: 8px; margin: 0; }\n";
+
+/* Green is a deliberate derivative, not the original author's theme.
+ * Top-only rounded tabs meet the content surface without a bottom edge. */
+static const char *green_css =
+    ".section-box, .compact .section-box { border: 1px solid #30363D; }\n"
+    "notebook, notebook:backdrop { background: transparent; border: 1px solid #30363D; border-radius: 6px; box-shadow: none; }\n"
+    "notebook > header, notebook > header:backdrop { background: #0D1117; border: none; padding: 3px 4px 0; margin: 0; box-shadow: none; }\n"
+    "notebook > header > tabs, notebook > header > tabs:backdrop { background: transparent; border: none; margin: 0; padding: 0; box-shadow: none; }\n"
+    "notebook > header > tabs > tab, notebook > header > tabs > tab:backdrop "
+    "{ color: #AEB8C2; background-color: #161B22; background-image: none; border: 1px solid #30363D; border-bottom: none; "
+    "border-radius: 6px 6px 0 0; box-shadow: none; margin: 0 3px 0 0; padding: 2px 10px 1px; min-height: 0; min-width: 0; font-size: 0.9em; }\n"
+    "notebook > header > tabs > tab:hover, notebook > header > tabs > tab:hover:backdrop "
+    "{ background-color: #21262D; border-color: #586069; box-shadow: none; }\n"
+    "notebook > header > tabs > tab:checked, notebook > header > tabs > tab:checked:backdrop, "
+    "notebook > header > tabs > tab:checked:hover, notebook > header > tabs > tab:checked:hover:backdrop "
+    "{ color: #E6EDF3; background-color: #21262D; background-image: none; border: 1px solid #3FB950; border-bottom: none; "
+    "border-radius: 6px 6px 0 0; box-shadow: none; }\n"
+    "notebook > header > tabs > tab label, notebook > header > tabs > tab:backdrop label { color: #AEB8C2; margin: 0; padding: 0; min-height: 0; }\n"
+    "notebook > header > tabs > tab:checked label, notebook > header > tabs > tab:checked:backdrop label { color: #E6EDF3; }\n"
+    "notebook > stack, notebook > stack:backdrop { background: #21262D; border: none; margin: 0; padding: 0; box-shadow: none; }\n";
+
+/* Keep radio semantics (one selected theme), but use the conventional
+ * menu checkmark instead of a form-control radio circle. The arrow
+ * inside a modelbutton is distinct from the popover's own arrow. */
+static const char *menu_indicator_css =
+    "popover.app-menu-popup modelbutton arrow "
+    "{ background: transparent; border: none; box-shadow: none; }\n"
+    "popover.app-menu-popup modelbutton arrow.left "
+    "{ -gtk-icon-source: -gtk-icontheme(\"pan-start-symbolic\"); }\n"
+    "popover.app-menu-popup modelbutton arrow.right "
+    "{ -gtk-icon-source: -gtk-icontheme(\"pan-end-symbolic\"); }\n"
+    "popover.app-menu-popup modelbutton radio, popover.app-menu-popup modelbutton radio:checked "
+    "{ background: transparent; border: none; box-shadow: none; border-radius: 0; min-width: 16px; min-height: 16px; }\n"
+    "popover.app-menu-popup modelbutton radio { -gtk-icon-source: none; }\n"
+    "popover.app-menu-popup modelbutton radio:checked "
+    "{ -gtk-icon-source: -gtk-icontheme(\"object-select-symbolic\"); }\n";
+
+static GtkCssProvider *theme_provider;
+
+static void apply_theme_css(const char *mode)
+{
+    if (!theme_provider) {
+        theme_provider = gtk_css_provider_new();
+        gtk_style_context_add_provider_for_display(gdk_display_get_default(),
+            GTK_STYLE_PROVIDER(theme_provider),
+            GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    }
+    gboolean green = g_str_equal(mode, "green");
+    gboolean original = g_str_equal(mode, "original");
+    gchar *css = g_strconcat((green || original) ? original_css : css_data,
+                            green ? green_css : "", menu_indicator_css, NULL);
+    gtk_css_provider_load_from_string(theme_provider, css);
+    g_free(css);
+}
+
+static const char *selected_theme = "system";
+static gboolean developer_enabled = FALSE;
+
+/* System uses GTK settings; Original preserves the pre-theme-change
+ * application's dark preference; Green uses Adwaita as its baseline. */
+static gboolean apply_theme(const char *selected)
+{
+    GtkSettings *settings = gtk_settings_get_default();
+    if (!settings) return FALSE;
+    if (g_str_equal(selected, "system")) {
+        gtk_settings_reset_property(settings, "gtk-theme-name");
+        gtk_settings_reset_property(settings, "gtk-application-prefer-dark-theme");
+    } else if (g_str_equal(selected, "original")) {
+        gtk_settings_reset_property(settings, "gtk-theme-name");
+        g_object_set(settings, "gtk-application-prefer-dark-theme", TRUE, NULL);
+    } else if (g_str_equal(selected, "light") || g_str_equal(selected, "dark") ||
+               g_str_equal(selected, "green")) {
+        g_object_set(settings, "gtk-theme-name", "Adwaita",
+                     "gtk-application-prefer-dark-theme",
+                     !g_str_equal(selected, "light"), NULL);
+    } else {
+        return FALSE;
+    }
+    apply_theme_css(selected);
+    return TRUE;
+}
 
 static void load_css(void)
 {
-    /* Dark mode baseline so unstyled surfaces (popovers, tooltips, scrollbars,
-     * menu popups) come from Adwaita-dark instead of the light theme. */
-    g_object_set(gtk_settings_get_default(),
-                 "gtk-application-prefer-dark-theme", TRUE, NULL);
+    selected_theme = theme_config_load();
+    developer_enabled = developer_config_load();
+    apply_theme(selected_theme);
+}
 
-    GtkCssProvider *provider = gtk_css_provider_new();
-    gtk_css_provider_load_from_string(provider, css_data);
-    gtk_style_context_add_provider_for_display(
-        gdk_display_get_default(),
-        GTK_STYLE_PROVIDER(provider),
-        GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-    g_object_unref(provider);
+static void on_theme_changed(GSimpleAction *action, GVariant *value, gpointer data)
+{
+    (void)data;
+    if (!value) return;
+    const char *selected = g_variant_get_string(value, NULL);
+    if (!apply_theme(selected)) return;
+    g_simple_action_set_state(action, value);
+    if (!theme_config_save(selected))
+        g_warning("TuxTimings: could not save appearance preferences");
 }
 
 /* ── HiDPI fix for running elevated via pkexec ──────────────────────────
@@ -122,6 +285,8 @@ static void grid_row(GtkWidget *grid, int row, const char *label_text, GtkWidget
 static void set_label_text(GtkWidget *label, const char *text)
 {
     gtk_label_set_text(GTK_LABEL(label), text);
+    if (gtk_label_get_ellipsize(GTK_LABEL(label)) != PANGO_ELLIPSIZE_NONE)
+        gtk_widget_set_tooltip_text(label, text);
 }
 
 static void set_label_fmt(GtkWidget *label, const char *fmt, ...)
@@ -131,7 +296,7 @@ static void set_label_fmt(GtkWidget *label, const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    gtk_label_set_text(GTK_LABEL(label), buf);
+    set_label_text(label, buf);
 }
 
 static GtkWidget *make_section_box(void)
@@ -578,7 +743,6 @@ static void refresh_pbo(app_widgets_t *w)
 
     pm_read_co_current(values, valid);
     float fmax = 0.0f;
-    int co_count = 0;
     for (int i = 0; i < MAX_CORES; i++) {
         gboolean show = i < cnt || valid[i];
         gtk_widget_set_visible(w->lbl_pbo_core[i], show);
@@ -586,7 +750,6 @@ static void refresh_pbo(app_widgets_t *w)
         gtk_widget_set_visible(w->lbl_core_fmax[i], show);
         if (valid[i]) {
             set_label_fmt(w->lbl_core_co[i], "%+d", values[i]);
-            co_count++;
         } else {
             set_label_text(w->lbl_core_co[i], "N/A");
         }
@@ -601,10 +764,6 @@ static void refresh_pbo(app_widgets_t *w)
         set_label_fmt(w->lbl_config_fmax, "%.0f MHz", 1000.0 * fmax);
     else
         set_label_text(w->lbl_config_fmax, "N/A");
-    if (co_count)
-        set_label_fmt(w->lbl_config_co, "%d cores read", co_count);
-    else
-        set_label_text(w->lbl_config_co, "N/A");
 }
 
 static void on_pbo_refresh(GtkButton *button, gpointer data)
@@ -655,7 +814,6 @@ static GtkWidget *build_pbo_tab(app_widgets_t *w)
     gtk_grid_set_row_spacing(GTK_GRID(config), 2);
     gtk_grid_set_column_spacing(GTK_GRID(config), 8);
     grid_row(config, 0, "Configured Fmax (max):", &w->lbl_config_fmax);
-    grid_row(config, 1, "Curve Optimizer:", &w->lbl_config_co);
     gtk_box_append(GTK_BOX(right), config);
     GtkWidget *note = make_label("Read-only snapshot at startup or on request. Live PPT, TDC, EDC and thermal limits remain in CPU.", "label");
     gtk_label_set_wrap(GTK_LABEL(note), TRUE);
@@ -738,11 +896,26 @@ static void grid_clear(GtkWidget *g)
     }
 }
 
+/* Keep SPD labels single-line: height-for-width wrapping in the nested
+ * notebook/scroller can request very tall boxes at narrow measurement widths.
+ * The full unabridged value remains available in the tooltip. */
+static void spd_compact_label(GtkWidget *label, int min_chars, int natural_chars)
+{
+    gtk_label_set_wrap(GTK_LABEL(label), FALSE);
+    gtk_label_set_single_line_mode(GTK_LABEL(label), TRUE);
+    gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
+    gtk_label_set_width_chars(GTK_LABEL(label), min_chars);
+    gtk_label_set_max_width_chars(GTK_LABEL(label), natural_chars);
+    gtk_widget_set_tooltip_text(label, gtk_label_get_text(GTK_LABEL(label)));
+}
+
 static void grid_row_txt(GtkWidget *g, int *r, const char *label, const char *value)
 {
     GtkWidget *l = make_label(label, "label");
     GtkWidget *v = make_value(value);
-    if (!value[0]) gtk_label_set_text(GTK_LABEL(v), "N/A");
+    spd_compact_label(l, 15, 15);
+    spd_compact_label(v, 1, 28);
+    if (!value[0]) set_label_text(v, "N/A");
     gtk_grid_attach(GTK_GRID(g), l, 0, *r, 1, 1);
     gtk_grid_attach(GTK_GRID(g), v, 1, *r, 1, 1);
     (*r)++;
@@ -863,8 +1036,6 @@ static void spd_fill_profile_grid(app_widgets_t *w)
                      t->cl_min ? (snprintf(buf, sizeof(buf), "%u – %u (even)",
                                            t->cl_min, t->cl_max), buf) : "N/A");
         grid_row_txt(g, &r, "tAA", PS(buf,  sizeof(buf),  t->taa_ps,  tck));
-        grid_row_txt(g, &r, "tRCD", PS(buf2, sizeof(buf2), t->trcd_ps, tck));
-        (void)buf2;
         grid_row_txt(g, &r, "tRCD", PS(buf,  sizeof(buf),  t->trcd_ps, tck));
         grid_row_txt(g, &r, "tRP", PS(buf,  sizeof(buf),  t->trp_ps,  tck));
         grid_row_txt(g, &r, "tRAS", PS(buf,  sizeof(buf),  t->tras_ps, tck));
@@ -976,11 +1147,14 @@ static GtkWidget *build_spd_content(app_widgets_t *w)
 
     w->lbl_spd_note = make_label("", "footer-muted");
     gtk_widget_set_hexpand(w->lbl_spd_note, TRUE);
-    gtk_label_set_wrap(GTK_LABEL(w->lbl_spd_note), TRUE);
+    spd_compact_label(w->lbl_spd_note, 1, 70);
     gtk_box_append(GTK_BOX(vbox), w->lbl_spd_note);
 
     GtkWidget *top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
     gtk_widget_set_hexpand(top, TRUE);
+
+    /* Keep the split independent of the selected profile. */
+    gtk_box_set_homogeneous(GTK_BOX(top), TRUE);
 
     /* Left: static module info */
     GtkWidget *mod_box = make_section_box();
@@ -1004,6 +1178,11 @@ static GtkWidget *build_spd_content(app_widgets_t *w)
         grid_row(g, r++, "Physical:",      &w->lbl_spd_phys);
         grid_row(g, r++, "Rank1 mirror:",  &w->lbl_spd_mirror);
         grid_row(g, r++, "Base CRC:",      &w->lbl_spd_crc);
+        /* Long SPD descriptions must not force either pane wider. */
+        for (int i = 0; i < r; i++) {
+            GtkWidget *value = gtk_grid_get_child_at(GTK_GRID(g), 1, i);
+            spd_compact_label(value, 1, 28);
+        }
         gtk_box_append(GTK_BOX(mod_box), g);
     }
     gtk_box_append(GTK_BOX(top), mod_box);
@@ -1128,9 +1307,9 @@ static void spd_update_labels(app_widgets_t *w, const backend_spd_entry_t *e)
             set_label_text(w->lbl_spd_caps, "N/A");
         if (id->has_voltages)
             set_label_fmt(w->lbl_spd_volt, "%u.%03u / %u.%03u / %u.%03u V",
-                          id->vdd_nominal_mv,  id->vdd_nominal_mv % 1000,
-                          id->vddq_nominal_mv, id->vddq_nominal_mv % 1000,
-                          id->vpp_nominal_mv,  id->vpp_nominal_mv % 1000);
+                          id->vdd_nominal_mv / 1000,  id->vdd_nominal_mv % 1000,
+                          id->vddq_nominal_mv / 1000, id->vddq_nominal_mv % 1000,
+                          id->vpp_nominal_mv / 1000,  id->vpp_nominal_mv % 1000);
         else
             set_label_text(w->lbl_spd_volt, "N/A");
     } else {
@@ -1711,14 +1890,15 @@ static void refresh_ui(app_widgets_t *w)
 
 /* Optional live developer view; never feeds unverified values into normal metrics. */
 static GtkWidget *developer_page;
+static GtkWidget *developer_scroll;
 static GtkTextBuffer *developer_buffer;
 
 static void refresh_developer(void)
 {
     if (!developer_page || !gtk_widget_get_visible(developer_page)) return;
     char *dump = backend_read_pm_debug();
-    GtkAdjustment *v = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(developer_page));
-    GtkAdjustment *h = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(developer_page));
+    GtkAdjustment *v = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(developer_scroll));
+    GtkAdjustment *h = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(developer_scroll));
     double y = gtk_adjustment_get_value(v), x = gtk_adjustment_get_value(h);
     /* Update changed lines in place; replacing the whole buffer resets
      * GtkTextView's scroll anchor during deferred layout. */
@@ -1748,10 +1928,15 @@ static void refresh_developer(void)
     free(dump);
 }
 
-static void on_developer_toggled(GtkCheckButton *button, gpointer data)
+static void on_developer_toggled(GSimpleAction *action, GVariant *value, gpointer data)
 {
     (void)data;
-    gtk_widget_set_visible(developer_page, gtk_check_button_get_active(button));
+    if (!value || !developer_page) return;
+    developer_enabled = g_variant_get_boolean(value);
+    gtk_widget_set_visible(developer_page, developer_enabled);
+    g_simple_action_set_state(action, value);
+    if (!developer_config_save(developer_enabled))
+        g_warning("TuxTimings: could not save developer mode preference");
     refresh_developer();
 }
 
@@ -1765,9 +1950,40 @@ static gboolean on_refresh(gpointer user_data)
     return G_SOURCE_CONTINUE;
 }
 
-void on_pm_profiler(GtkButton *button, gpointer parent);
+void on_pm_profiler(GSimpleAction *action, gpointer parent);
 
 /* Debug dump button clicked */
+/* Share the same section/card geometry between the live developer tab
+ * and the standalone debug dump. Keep scroll adjustments on the inner
+ * scroller, not on the notebook page. */
+static GtkWidget *build_diagnostic_panel(GtkWidget **out_scroll, GtkTextBuffer **out_buffer)
+{
+    GtkWidget *panel = make_section_box();
+    gtk_widget_set_margin_start(panel, 4);
+    gtk_widget_set_margin_end(panel, 4);
+    gtk_widget_set_margin_top(panel, 4);
+    gtk_widget_set_margin_bottom(panel, 4);
+    gtk_widget_set_overflow(panel, GTK_OVERFLOW_HIDDEN);
+
+    GtkWidget *scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+                                   GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_hexpand(scroll, TRUE);
+    gtk_widget_set_vexpand(scroll, TRUE);
+
+    GtkWidget *tv = gtk_text_view_new();
+    gtk_widget_add_css_class(tv, "diagnostic-view");
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(tv), FALSE);
+    gtk_text_view_set_monospace(GTK_TEXT_VIEW(tv), TRUE);
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(tv), GTK_WRAP_NONE);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), tv);
+    gtk_box_append(GTK_BOX(panel), scroll);
+
+    if (out_scroll) *out_scroll = scroll;
+    *out_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv));
+    return panel;
+}
+
 static void on_debug_dump(GtkButton *btn, gpointer user_data)
 {
     (void)btn;
@@ -1785,23 +2001,73 @@ static void on_debug_dump(GtkButton *btn, gpointer user_data)
     gtk_window_set_transient_for(GTK_WINDOW(win), GTK_WINDOW(gtk_widget_get_root(parent)));
     gtk_window_set_modal(GTK_WINDOW(win), FALSE);
 
-    GtkWidget *scroll = gtk_scrolled_window_new();
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
-                                   GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
-
-    GtkWidget *tv = gtk_text_view_new();
-    gtk_text_view_set_editable(GTK_TEXT_VIEW(tv), FALSE);
-    gtk_text_view_set_monospace(GTK_TEXT_VIEW(tv), TRUE);
-    gtk_text_view_set_left_margin(GTK_TEXT_VIEW(tv), 8);
-    gtk_text_view_set_right_margin(GTK_TEXT_VIEW(tv), 8);
-    gtk_text_view_set_top_margin(GTK_TEXT_VIEW(tv), 8);
-    GtkTextBuffer *tbuf = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv));
+    GtkTextBuffer *tbuf;
+    GtkWidget *panel = build_diagnostic_panel(NULL, &tbuf);
     gtk_text_buffer_set_text(tbuf, text, -1);
     free(text);
-
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), tv);
-    gtk_window_set_child(GTK_WINDOW(win), scroll);
+    gtk_window_set_child(GTK_WINDOW(win), panel);
     gtk_window_present(GTK_WINDOW(win));
+}
+
+/* Window actions: native menu items, including radio and check states. */
+static void on_debug_action(GSimpleAction *action, GVariant *parameter, gpointer data)
+{
+    (void)action;
+    (void)parameter;
+    on_debug_dump(NULL, data);
+}
+
+static void on_profiler_action(GSimpleAction *action, GVariant *parameter, gpointer data)
+{
+    (void)parameter;
+    on_pm_profiler(action, data);
+}
+
+static GtkWidget *build_app_menu(GtkWidget *window)
+{
+    static const GActionEntry entries[] = {
+        { .name = "theme", .parameter_type = "s", .state = "'system'",
+          .change_state = on_theme_changed },
+        { .name = "debug", .activate = on_debug_action },
+        { .name = "profiler", .activate = on_profiler_action },
+        { .name = "developer", .state = "false",
+          .change_state = on_developer_toggled },
+    };
+    g_action_map_add_action_entries(G_ACTION_MAP(window), entries,
+                                    G_N_ELEMENTS(entries), window);
+    GAction *theme_action = g_action_map_lookup_action(G_ACTION_MAP(window), "theme");
+    g_simple_action_set_state(G_SIMPLE_ACTION(theme_action),
+                              g_variant_new_string(selected_theme));
+    GAction *developer_action = g_action_map_lookup_action(G_ACTION_MAP(window), "developer");
+    g_simple_action_set_state(G_SIMPLE_ACTION(developer_action),
+                              g_variant_new_boolean(developer_enabled));
+
+    GMenu *menu = g_menu_new();
+    GMenu *appearance = g_menu_new();
+    g_menu_append(appearance, "System", "win.theme::system");
+    g_menu_append(appearance, "Light", "win.theme::light");
+    g_menu_append(appearance, "Dark", "win.theme::dark");
+    g_menu_append(appearance, "TuxTimings (Original)", "win.theme::original");
+    g_menu_append(appearance, "TuxTimings Green", "win.theme::green");
+    g_menu_append_submenu(menu, "Appearance", G_MENU_MODEL(appearance));
+    g_object_unref(appearance);
+
+    GMenu *diagnostics = g_menu_new();
+    g_menu_append(diagnostics, "Debug Info", "win.debug");
+    g_menu_append(diagnostics, "PM Profiler", "win.profiler");
+    g_menu_append(diagnostics, "Developer Mode", "win.developer");
+    g_menu_append_section(menu, NULL, G_MENU_MODEL(diagnostics));
+    g_object_unref(diagnostics);
+
+    GtkWidget *button = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(button), "open-menu-symbolic");
+    gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(button), G_MENU_MODEL(menu));
+    gtk_widget_add_css_class(button, "app-menu-button");
+    GtkPopover *popover = gtk_menu_button_get_popover(GTK_MENU_BUTTON(button));
+    if (popover) gtk_widget_add_css_class(GTK_WIDGET(popover), "app-menu-popup");
+    gtk_widget_set_tooltip_text(button, "Application menu");
+    g_object_unref(menu);
+    return button;
 }
 
 /* ── Benchmark tab ──────────────────────────────────────────────────── */
@@ -2068,12 +2334,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     g_signal_connect(w->combo_modules, "notify::selected", G_CALLBACK(on_module_changed), w);
     gtk_box_append(GTK_BOX(header_top), w->combo_modules);
 
-    GtkWidget *btn_debug = gtk_button_new_with_label("Debug");
-    g_signal_connect(btn_debug, "clicked", G_CALLBACK(on_debug_dump), w->window);
-    gtk_box_append(GTK_BOX(header_top), btn_debug);
-    GtkWidget *btn_profiler = gtk_button_new_with_label("PM Profiler");
-    g_signal_connect(btn_profiler, "clicked", G_CALLBACK(on_pm_profiler), w->window);
-    gtk_box_append(GTK_BOX(header_top), btn_profiler);
+    gtk_box_append(GTK_BOX(header_top), build_app_menu(w->window));
     gtk_box_append(GTK_BOX(header), header_top);
 
     w->lbl_codename = make_label("", "header-muted");
@@ -2084,6 +2345,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     w->lbl_board_info = make_label("", "footer-muted");
     gtk_widget_set_hexpand(w->lbl_board_info, TRUE);
     GtkWidget *lbl_version = make_label(APP_VERSION, "footer-muted");
+    gtk_widget_set_margin_start(lbl_version, 8);
     gtk_label_set_xalign(GTK_LABEL(lbl_version), 1.0f);
     gtk_box_append(GTK_BOX(board_row), w->lbl_board_info);
     gtk_box_append(GTK_BOX(board_row), lbl_version);
@@ -2093,11 +2355,6 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     /* Notebook (tabs) */
     GtkWidget *notebook = gtk_notebook_new();
     gtk_widget_set_vexpand(notebook, TRUE);
-    GtkWidget *developer_check = gtk_check_button_new();
-    gtk_widget_set_tooltip_text(developer_check, "Developer mode: live diagnostics");
-    gtk_notebook_set_action_widget(GTK_NOTEBOOK(notebook), developer_check, GTK_PACK_END);
-    gtk_widget_set_visible(developer_check, TRUE);
-
     GtkWidget *ram_tab = build_ram_tab(w);
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook), ram_tab, gtk_label_new("RAM"));
 
@@ -2119,21 +2376,16 @@ static void on_activate(GtkApplication *app, gpointer user_data)
 
     /* SPD lives in the RAM tab's second row (Timings | Config/Electrical | SPD) */
 
-    developer_page = gtk_scrolled_window_new();
-    GtkWidget *developer_text = gtk_text_view_new();
-    gtk_text_view_set_editable(GTK_TEXT_VIEW(developer_text), FALSE);
-    gtk_text_view_set_monospace(GTK_TEXT_VIEW(developer_text), TRUE);
-    developer_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(developer_text));
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(developer_page), developer_text);
+    developer_page = build_diagnostic_panel(&developer_scroll, &developer_buffer);
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook), developer_page, gtk_label_new("PM Table (Developer)"));
-    gtk_widget_set_visible(developer_page, FALSE);
-    g_signal_connect(developer_check, "toggled", G_CALLBACK(on_developer_toggled), NULL);
+    gtk_widget_set_visible(developer_page, developer_enabled);
 
     gtk_box_append(GTK_BOX(main_box), notebook);
 
     /* Initial data load */
     refresh_ui(w);
     refresh_pbo(w);
+    refresh_developer();
 
     /* 1-second refresh timer */
     g_timeout_add(1000, on_refresh, w);

@@ -97,7 +97,7 @@ typedef struct {
     /* PBO tab — configuration snapshot */
     GtkWidget *lbl_pbo_core[MAX_CORES], *lbl_core_co[MAX_CORES];
     GtkWidget *lbl_core_fmax[MAX_CORES];
-    GtkWidget *lbl_config_fmax, *lbl_config_co;
+    GtkWidget *lbl_config_fmax;
 
     /* Benchmark tab — RAM */
     GtkWidget *btn_bench_run;

@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "backend.h"
+#include "theme_config.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -176,6 +177,9 @@ static void ensure_session_bus(void)
 
 int main(int argc, char *argv[])
 {
+    int helper = theme_config_helper(argc, argv);
+    if (helper >= 0) return helper;
+
     signal(SIGTERM, on_signal);
     signal(SIGINT,  on_signal);
 

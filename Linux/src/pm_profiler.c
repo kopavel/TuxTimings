@@ -344,7 +344,8 @@ static gboolean close_profiler(GtkWindow *win, gpointer data)
     (void)win;
     profiler_t *p = data;
     if (p->file) finish(p, "Cancelled");
-    gtk_widget_set_sensitive(GTK_WIDGET(g_object_get_data(G_OBJECT(p->win), "launch")), TRUE);
+    GSimpleAction *launch = g_object_get_data(G_OBJECT(p->win), "launch");
+    if (launch) g_simple_action_set_enabled(launch, TRUE);
     g_free(p->path);
     g_free(p);
     return FALSE;
@@ -358,7 +359,7 @@ static void cancel_profiler(GtkButton *button, gpointer data)
     else gtk_window_close(GTK_WINDOW(p->win));
 }
 
-void on_pm_profiler(GtkButton *button, gpointer parent)
+void on_pm_profiler(GSimpleAction *action, gpointer parent)
 {
     profiler_t *p = g_new0(profiler_t, 1);
     p->win = gtk_window_new();
@@ -381,8 +382,8 @@ void on_pm_profiler(GtkButton *button, gpointer parent)
     gtk_box_append(GTK_BOX(box), p->phase_progress);
     gtk_box_append(GTK_BOX(box), p->button);
     gtk_window_set_child(GTK_WINDOW(p->win), box);
-    g_object_set_data(G_OBJECT(p->win), "launch", button);
-    gtk_widget_set_sensitive(GTK_WIDGET(button), FALSE);
+    g_object_set_data_full(G_OBJECT(p->win), "launch", g_object_ref(action), g_object_unref);
+    g_simple_action_set_enabled(action, FALSE);
     g_signal_connect(p->win, "close-request", G_CALLBACK(close_profiler), p);
     g_signal_connect(p->button, "clicked", G_CALLBACK(cancel_profiler), p);
     gtk_window_present(GTK_WINDOW(p->win));

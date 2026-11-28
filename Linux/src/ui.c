@@ -776,6 +776,32 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
         gtk_box_append(GTK_BOX(rails_box), rails);
         gtk_box_append(GTK_BOX(temp_box), rails_box);
 
+        w->ccd_telemetry_box = make_section_box();
+        gtk_widget_set_vexpand(w->ccd_telemetry_box, FALSE);
+        gtk_widget_set_valign(w->ccd_telemetry_box, GTK_ALIGN_START);
+        gtk_box_append(GTK_BOX(w->ccd_telemetry_box), make_label("CCD Telemetry", "section-title"));
+        GtkWidget *ccd = gtk_grid_new();
+        gtk_grid_set_column_spacing(GTK_GRID(ccd), 8);
+        gtk_grid_set_row_spacing(GTK_GRID(ccd), 2);
+        const char *ccd_headers[] = {"Metric", "CCD0", "CCD1"};
+        for (int j = 0; j < 3; j++) {
+            GtkWidget *label = make_label(ccd_headers[j], "label");
+            if (j) gtk_label_set_xalign(GTK_LABEL(label), 1.0f);
+            gtk_grid_attach(GTK_GRID(ccd), label, j, 0, 1, 1);
+        }
+        const char *ccd_names[] = {"Max Core Clock", "Core Power Sum", "Average C0", "Average CC6", "Local Temperature"};
+        for (int i = 0; i < 5; i++) {
+            gtk_grid_attach(GTK_GRID(ccd), make_label(ccd_names[i], "label"), 0, i+1, 1, 1);
+            for (int j = 0; j < 2; j++) {
+                w->lbl_ccd_telemetry[i][j] = make_value("N/A");
+                gtk_label_set_xalign(GTK_LABEL(w->lbl_ccd_telemetry[i][j]), 1.0f);
+                gtk_grid_attach(GTK_GRID(ccd), w->lbl_ccd_telemetry[i][j], j+1, i+1, 1, 1);
+            }
+        }
+        gtk_box_append(GTK_BOX(w->ccd_telemetry_box), ccd);
+        gtk_box_append(GTK_BOX(temp_box), w->ccd_telemetry_box);
+        gtk_widget_set_visible(w->ccd_telemetry_box, FALSE);
+
         w->ccd_research_box = make_section_box();
         gtk_widget_set_vexpand(w->ccd_research_box, FALSE);
         gtk_widget_set_valign(w->ccd_research_box, GTK_ALIGN_START);
@@ -2120,6 +2146,53 @@ static void refresh_ui(app_widgets_t *w)
             set_label_fmt(w->lbl_cpu_limit[3], "%.0f°C", (double)m->thermal_limit_c);
         else
             set_label_text(w->lbl_cpu_limit[3], "N/A");
+    }
+
+    /* Aggregate only the exact 16-core Granite Ridge PM layout with
+     * established contiguous eight-core CCD slots. Do not extrapolate
+     * this grouping to other SKUs or fused layouts. */
+    gboolean ccd_supported =
+        strcmp(s->cpu.pm_table_version, "PM table 0x00620205") == 0 ||
+        strcmp(s->cpu.pm_table_version, "0x00620205") == 0 ||
+        strcmp(s->cpu.pm_table_version, "PM table 0x620205") == 0 ||
+        strcmp(s->cpu.pm_table_version, "0x620205") == 0;
+    ccd_supported = ccd_supported && m->core_clocks_count == 16;
+    gtk_widget_set_visible(w->ccd_telemetry_box, ccd_supported);
+    if (ccd_supported) {
+        for (int c = 0; c < 2; c++) {
+            double max_clock = 0, power = 0, c0 = 0, cc6 = 0;
+            gboolean clock_valid = TRUE, power_valid = m->core_power_count == 16;
+            gboolean res_valid = m->core_res_count == 16;
+            for (int k = c*8; k < (c+1)*8; k++) {
+                double f = m->core_clocks_ghz[k];
+                if (!(f > 0 && f <= 10)) clock_valid = FALSE;
+                if (f > max_clock) max_clock = f;
+                if (power_valid) {
+                    double v = m->core_power_w[k];
+                    if (!(v >= 0 && v <= 500)) power_valid = FALSE;
+                    else power += v;
+                }
+                if (res_valid) {
+                    double a = m->core_c0_pct[k], b = m->core_cc6_pct[k];
+                    if (!(a >= 0 && a <= 100 && b >= 0 && b <= 100)) res_valid = FALSE;
+                    else { c0 += a; cc6 += b; }
+                }
+            }
+            if (clock_valid) set_label_fmt(w->lbl_ccd_telemetry[0][c], "%.0f MHz", max_clock * 1000.0);
+            else set_label_text(w->lbl_ccd_telemetry[0][c], "N/A");
+            if (power_valid) set_label_fmt(w->lbl_ccd_telemetry[1][c], "%.1f W", power);
+            else set_label_text(w->lbl_ccd_telemetry[1][c], "N/A");
+            if (res_valid) {
+                set_label_fmt(w->lbl_ccd_telemetry[2][c], "%.1f%%", c0 / 8.0);
+                set_label_fmt(w->lbl_ccd_telemetry[3][c], "%.1f%%", cc6 / 8.0);
+            } else {
+                set_label_text(w->lbl_ccd_telemetry[2][c], "N/A");
+                set_label_text(w->lbl_ccd_telemetry[3][c], "N/A");
+            }
+            if (m->has_ccd_local[c])
+                set_label_fmt(w->lbl_ccd_telemetry[4][c], "%.1f°C", (double)m->ccd_local_c[c]);
+            else set_label_text(w->lbl_ccd_telemetry[4][c], "N/A");
+        }
     }
 
     /* Documented SVI3 rail telemetry, independent of TDC accounting. */

@@ -15,6 +15,10 @@ typedef struct {
     bool available;
     float word[2];
     bool valid[2];
+    float research[5][2]; /* raw CCD pairs 599..608 */
+    bool research_valid[5][2];
+    float misc_temp;
+    bool misc_temp_valid;
 } pbo_candidates_t;
 
 void pbo_decode_candidates(uint32_t version, const float *table, int count,

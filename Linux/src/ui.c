@@ -775,6 +775,37 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
         }
         gtk_box_append(GTK_BOX(rails_box), rails);
         gtk_box_append(GTK_BOX(temp_box), rails_box);
+
+        w->ccd_research_box = make_section_box();
+        gtk_widget_set_vexpand(w->ccd_research_box, FALSE);
+        gtk_widget_set_valign(w->ccd_research_box, GTK_ALIGN_START);
+        gtk_box_append(GTK_BOX(w->ccd_research_box), make_label("CCD Research (Unverified)", "section-title"));
+        GtkWidget *research = gtk_grid_new();
+        gtk_grid_set_column_spacing(GTK_GRID(research), 8);
+        gtk_grid_set_row_spacing(GTK_GRID(research), 2);
+        const char *research_headers[] = {"PM pair", "Lane 0", "Lane 1"};
+        for (int j = 0; j < 3; j++) {
+            GtkWidget *label = make_label(research_headers[j], "label");
+            if (j) gtk_label_set_xalign(GTK_LABEL(label), 1.0f);
+            gtk_grid_attach(GTK_GRID(research), label, j, 0, 1, 1);
+        }
+        for (int i = 0; i < 5; i++) {
+            char label[32];
+            snprintf(label, sizeof(label), "PM[%d–%d]", 599+2*i, 600+2*i);
+            gtk_grid_attach(GTK_GRID(research), make_label(label, "label"), 0, i+1, 1, 1);
+            for (int j = 0; j < 2; j++) {
+                w->lbl_ccd_research[i][j] = make_value("N/A");
+                gtk_label_set_xalign(GTK_LABEL(w->lbl_ccd_research[i][j]), 1.0f);
+                gtk_grid_attach(GTK_GRID(research), w->lbl_ccd_research[i][j], j+1, i+1, 1, 1);
+            }
+        }
+        gtk_box_append(GTK_BOX(w->ccd_research_box), research);
+        GtkWidget *misc = gtk_grid_new();
+        grid_row(misc, 0, "PM[62] (MISC temp?):", &w->lbl_misc_temp_candidate);
+        gtk_label_set_xalign(GTK_LABEL(w->lbl_misc_temp_candidate), 1.0f);
+        gtk_box_append(GTK_BOX(w->ccd_research_box), misc);
+        gtk_box_append(GTK_BOX(temp_box), w->ccd_research_box);
+        gtk_widget_set_visible(w->ccd_research_box, developer_enabled);
     }
     gtk_box_append(GTK_BOX(top), temp_box);
     gtk_box_append(GTK_BOX(vbox), top);
@@ -783,6 +814,23 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
 }
 
 /* ── PBO configuration tab (snapshot, not part of the live CPU timer) ── */
+
+static void refresh_ccd_research(app_widgets_t *w)
+{
+    gtk_widget_set_visible(w->ccd_research_box, developer_enabled);
+    if (!developer_enabled) return;
+    pbo_candidates_t x;
+    backend_read_pbo_candidates(&x);
+    for (int i = 0; i < 5; i++)
+        for (int j = 0; j < 2; j++) {
+            if (x.research_valid[i][j])
+                set_label_fmt(w->lbl_ccd_research[i][j], "%.6g", (double)x.research[i][j]);
+            else set_label_text(w->lbl_ccd_research[i][j], "N/A");
+        }
+    if (x.misc_temp_valid)
+        set_label_fmt(w->lbl_misc_temp_candidate, "%.6g", (double)x.misc_temp);
+    else set_label_text(w->lbl_misc_temp_candidate, "N/A");
+}
 
 static void refresh_pbo_candidates(app_widgets_t *w)
 {
@@ -2164,6 +2212,7 @@ static void on_developer_toggled(GSimpleAction *action, GVariant *value, gpointe
         g_warning("TuxTimings: could not save developer mode preference");
     if (w) {
         refresh_pbo_candidates(w);
+        refresh_ccd_research(w);
         refresh_cpu_fused(w);
     }
     refresh_developer();
@@ -2175,6 +2224,7 @@ static gboolean on_refresh(gpointer user_data)
     setlocale(LC_NUMERIC, "C");
     app_widgets_t *w = (app_widgets_t *)user_data;
     refresh_ui(w);
+    refresh_ccd_research(w);
     refresh_developer();
     return G_SOURCE_CONTINUE;
 }
@@ -2617,6 +2667,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     refresh_pbo(w);
     refresh_pbo_getters(w);
     refresh_cpu_fused(w);
+    refresh_ccd_research(w);
     refresh_developer();
 
     /* 1-second refresh timer */

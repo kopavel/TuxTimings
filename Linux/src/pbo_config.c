@@ -84,6 +84,18 @@ void pbo_decode_candidates(uint32_t version, const float *table, int count,
     memset(out, 0, sizeof(*out));
     if (version != 0x00620205 || !table || count != 613) return;
     out->available = true;
+    for (int i = 0; i < 5; i++)
+        for (int j = 0; j < 2; j++) {
+            float v = table[599 + 2*i + j];
+            if (isfinite(v)) {
+                out->research[i][j] = v;
+                out->research_valid[i][j] = true;
+            }
+        }
+    if (isfinite(table[62])) {
+        out->misc_temp = table[62];
+        out->misc_temp_valid = true;
+    }
     for (int i = 0; i < 2; i++) {
         float v = table[609 + i];
         if (isfinite(v)) {

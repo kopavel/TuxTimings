@@ -48,3 +48,5 @@ The raw 0xD9 response is shown only in Developer Mode in the SoC TDC / Fused Lim
 
 ## SVI3 dump verification (0x620205 only)
 Two 480-sample profiles (default and +200 MHz PBO) show exact equality of float values at 20/51, 21/56, 22/61 in all 960 samples. V×I correlation with native power exceeds 0.999997 for each rail in both profiles; MISC current index 60 correlates with native power at >0.9999999999 after multiplication by index 59 voltage. Index 62 ranges 43–48 C but VRM identity remains a candidate. Use native power when mapped, calculated fallback elsewhere. CCD 609/610 move from 5725/5450 to 5925/5650 MHz, remain developer-only ceiling candidates; default peak clocks match, PBO observed peak clocks are lower (5825/5577.5 MHz).
+
+Developer-only CPU research grid shows raw PM[599..608] pairs and PM[62] at the live refresh cadence. No new mailbox calls; exact 0x620205 / 613-word gate. Lane semantics and units remain unverified.

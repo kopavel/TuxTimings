@@ -7,6 +7,8 @@
 #include <locale.h>
 #include <unistd.h>
 
+void pm_read_co(uint32_t version, int cores, int groups, int values[16], bool valid[16], FILE *report);
+
 /* ── CSS theme (GitHub dark) ────────────────────────────────────────── */
 
 #define APP_VERSION "v1.0.5"
@@ -500,8 +502,8 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
         GtkWidget *g = gtk_grid_new();
         gtk_grid_set_row_spacing(GTK_GRID(g), 2);
         gtk_grid_set_column_spacing(GTK_GRID(g), 8);
-        const char *hdr[] = { "Core", "°C", "OS T0/T1", "MHz", "V", "W", "C0%", "CC6%" };
-        for (int c = 0; c < 8; c++)
+        const char *hdr[] = { "Core", "°C", "OS T0/T1", "MHz", "V", "W", "C0%", "CC6%", "CO" };
+        for (int c = 0; c < 9; c++)
             gtk_grid_attach(GTK_GRID(g), make_label(hdr[c], "label"), c, 0, 1, 1);
         for (int i = 0; i < MAX_CORES; i++) {
             char lbl[8];
@@ -516,7 +518,8 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
             gtk_grid_attach(GTK_GRID(g), w->lbl_core_pw[i]   = make_value("—"), 5, rr, 1, 1);
             gtk_grid_attach(GTK_GRID(g), w->lbl_core_c0[i]   = make_value("—"), 6, rr, 1, 1);
             gtk_grid_attach(GTK_GRID(g), w->lbl_core_cc6[i]  = make_value("—"), 7, rr, 1, 1);
-            for (int c = 0; c < 8; c++)
+            gtk_grid_attach(GTK_GRID(g), w->lbl_core_co[i] = make_value("—"), 8, rr, 1, 1);
+            for (int c = 0; c < 9; c++)
                 gtk_widget_set_visible(gtk_grid_get_child_at(GTK_GRID(g), c, rr), FALSE);
         }
         w->cpu_core_volt_rows = 0;
@@ -527,6 +530,7 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
             "• V, W — per-core voltage and power from the SMU PM table",
             "• C0% — silicon-measured core-awake share (not OS load)",
             "• CC6% — core deep-sleep share; C0+CC1+CC6 ~= 100%",
+            "• CO — Curve Optimizer margin, read once at startup (supported SMU only)",
         };
         for (size_t b = 0; b < sizeof(bullets) / sizeof(bullets[0]); b++) {
             GtkWidget *l = make_label(bullets[b], "label");
@@ -1459,14 +1463,29 @@ static void refresh_ui(app_widgets_t *w)
         if (m->core_power_count    > cnt) cnt = m->core_power_count;
         if (m->core_res_count      > cnt) cnt = m->core_res_count;
         if (cnt > MAX_CORES) cnt = MAX_CORES;
+        static bool co_attempted = false, co_valid[16];
+        static int co_values[16];
+        if (!co_attempted && cnt == 16) {
+            uint32_t version = 0;
+            FILE *f = fopen("/sys/kernel/ryzen_smu_drv/pm_table_version", "rb");
+            if (f) {
+                if (fread(&version, sizeof(version), 1, f) != 1) version = 0;
+                fclose(f);
+            }
+            co_attempted = true;
+            if (version == 0x00620205)
+                pm_read_co(version, 16, 2, co_values, co_valid, NULL);
+        }
         for (int i = 0; i < MAX_CORES; i++) {
             gboolean row = (i < cnt);
-            GtkWidget *cells[8] = { w->lbl_core_volt_lbl[i], w->lbl_core_t[i],
+            GtkWidget *cells[9] = { w->lbl_core_volt_lbl[i], w->lbl_core_t[i],
                                     w->lbl_core_load[i],     w->lbl_core_freq[i],
                                     w->lbl_core_volt[i],     w->lbl_core_pw[i],
-                                    w->lbl_core_c0[i],       w->lbl_core_cc6[i] };
-            for (int c = 0; c < 8; c++) gtk_widget_set_visible(cells[c], row);
+                                    w->lbl_core_c0[i],       w->lbl_core_cc6[i], w->lbl_core_co[i] };
+            for (int c = 0; c < 9; c++) gtk_widget_set_visible(cells[c], row);
             if (!row) continue;
+            if (co_valid[i]) set_label_fmt(w->lbl_core_co[i], "%+d", co_values[i]);
+            else set_label_text(w->lbl_core_co[i], "—");
             if (i < m->core_temps_count && m->core_temps_c[i] > 0.0f)
                 set_label_fmt(w->lbl_core_t[i], "%.1f\xC2\xB0""C",
                               (double)m->core_temps_c[i]);

@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <sys/types.h>
+#include <fcntl.h>
 #include "pm_table.h"
 
 #define PM_PATH "/sys/kernel/ryzen_smu_drv/"
@@ -28,6 +29,54 @@ typedef struct {
     char error[160];
 } profiler_t;
 typedef struct { profiler_t *p; int cpu; } worker_t;
+
+/* Granite Ridge GET PSM margin (RSMU 0xD5).
+ * Protocol and core mask: Death4two/RyzenSMUDebug-LINUX, libsmu and
+ * smu_debug_tool.c. No setter or command probing. */
+void pm_read_co(uint32_t version, int cores, int groups, int values[16], bool valid[16], FILE *report)
+{
+    memset(valid, 0, 16 * sizeof(*valid));
+    if (version != 0x00620205 || cores != 16 || groups != 2) {
+        if (report) fprintf(report, "# curve_optimizer=unavailable (unsupported layout/topology)\n");
+        return;
+    }
+    int a = open(PM_PATH "smu_args", O_RDWR | O_CLOEXEC);
+    int c = open(PM_PATH "rsmu_cmd", O_RDWR | O_CLOEXEC);
+    if (a < 0 || c < 0) {
+        if (report) fprintf(report, "# curve_optimizer=unavailable (mailbox access)\n");
+        goto done;
+    }
+    if (report) fprintf(report, "# curve_optimizer_source=RSMU_GET_0xD5; experimental\n");
+    for (unsigned i = 0; i < 16; i++) {
+        uint32_t args[6] = { ((i / 8u << 8) | (i % 8u)) << 20 };
+        uint32_t cmd = 0xd5, status = 0;
+        if (lseek(a, 0, SEEK_SET) < 0 || write(a, args, sizeof(args)) != sizeof(args) ||
+            lseek(c, 0, SEEK_SET) < 0 || write(c, &cmd, sizeof(cmd)) != sizeof(cmd) ||
+            lseek(c, 0, SEEK_SET) < 0 || read(c, &status, sizeof(status)) != sizeof(status) ||
+            status != 1 || lseek(a, 0, SEEK_SET) < 0 ||
+            read(a, args, sizeof(args)) != sizeof(args)) {
+            if (report) fprintf(report, "# curve_optimizer_smu_core_%u=unavailable; status=0x%x\n", i, status);
+            break;
+        }
+        int32_t margin = (int32_t)args[0];
+        if (margin >= -60 && margin <= 60) {
+            values[i] = margin; valid[i] = true;
+            if (report) fprintf(report, "# curve_optimizer_smu_core_%u=%d; raw=0x%08x\n", i, margin, args[0]);
+        } else if (report) {
+            fprintf(report, "# curve_optimizer_smu_core_%u=unavailable; raw=0x%08x\n", i, args[0]);
+        }
+    }
+done:
+    if (a >= 0) close(a);
+    if (c >= 0) close(c);
+}
+
+static void report_co(profiler_t *p)
+{
+    int values[16];
+    bool valid[16];
+    pm_read_co(p->version, p->ncore, p->ngroup, values, valid, p->file);
+}
 
 static int sysint(const char *path)
 {
@@ -358,12 +407,13 @@ void on_pm_profiler(GtkButton *button, gpointer parent)
     }
     p->file = fdopen(fd, "w");
     if (!p->file) { close(fd); finish(p, "Cannot open report"); return; }
-    fprintf(p->file, "# PM profiler v5; version=0x%08x; words=%d; groups=%d; cores=%d\n",
+    fprintf(p->file, "# PM profiler v6; version=0x%08x; words=%d; groups=%d; cores=%d\n",
             (unsigned)p->version, p->words, p->ngroup, p->ncore);
     for (int i = 0; i < p->ncpu; i++)
         fprintf(p->file, "# cpu=%d group=%d core=%d\n", p->cpu[i], p->group[i], p->core[i]);
     fprintf(p->file, "# phases: 0 idle; odd 1..%d group loads, even cooldown; %d all load; %d cooldown; from %d alternating core load/cooldown\n",
             2*group_tests(p), 2*group_tests(p)+1, 2*group_tests(p)+2, 2*group_tests(p)+3);
+    report_co(p);
     p->start = p->phase_start = g_get_monotonic_time();
     p->timer = g_timeout_add(1000, tick, p);
 }

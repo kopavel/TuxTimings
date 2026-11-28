@@ -1599,12 +1599,59 @@ static void refresh_ui(app_widgets_t *w)
     spd_update_for_module(w);
 }
 
+/* Optional live developer view; never feeds unverified values into normal metrics. */
+static GtkWidget *developer_page;
+static GtkTextBuffer *developer_buffer;
+
+static void refresh_developer(void)
+{
+    if (!developer_page || !gtk_widget_get_visible(developer_page)) return;
+    char *dump = backend_read_pm_debug();
+    GtkAdjustment *v = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(developer_page));
+    GtkAdjustment *h = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(developer_page));
+    double y = gtk_adjustment_get_value(v), x = gtk_adjustment_get_value(h);
+    /* Update changed lines in place; replacing the whole buffer resets
+     * GtkTextView's scroll anchor during deferred layout. */
+    const char *next = dump ? dump : "PM table unavailable";
+    gchar **lines = g_strsplit(next, "\n", -1);
+    int n = (int)g_strv_length(lines);
+    if (gtk_text_buffer_get_line_count(developer_buffer) != n) {
+        gtk_text_buffer_set_text(developer_buffer, next, -1);
+    } else {
+        for (int i = 0; i < n; i++) {
+            GtkTextIter start, end;
+            gtk_text_buffer_get_iter_at_line(developer_buffer, &start, i);
+            end = start;
+            if (!gtk_text_iter_ends_line(&end))
+                gtk_text_iter_forward_to_line_end(&end);
+            gchar *previous = gtk_text_buffer_get_text(developer_buffer, &start, &end, FALSE);
+            if (g_strcmp0(previous, lines[i]) != 0) {
+                gtk_text_buffer_delete(developer_buffer, &start, &end);
+                gtk_text_buffer_insert(developer_buffer, &start, lines[i], -1);
+            }
+            g_free(previous);
+        }
+    }
+    g_strfreev(lines);
+    gtk_adjustment_set_value(v, y);
+    gtk_adjustment_set_value(h, x);
+    free(dump);
+}
+
+static void on_developer_toggled(GtkCheckButton *button, gpointer data)
+{
+    (void)data;
+    gtk_widget_set_visible(developer_page, gtk_check_button_get_active(button));
+    refresh_developer();
+}
+
 /* Timer callback */
 static gboolean on_refresh(gpointer user_data)
 {
     setlocale(LC_NUMERIC, "C");
     app_widgets_t *w = (app_widgets_t *)user_data;
     refresh_ui(w);
+    refresh_developer();
     return G_SOURCE_CONTINUE;
 }
 
@@ -1931,6 +1978,10 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     /* Notebook (tabs) */
     GtkWidget *notebook = gtk_notebook_new();
     gtk_widget_set_vexpand(notebook, TRUE);
+    GtkWidget *developer_check = gtk_check_button_new();
+    gtk_widget_set_tooltip_text(developer_check, "Developer mode: live diagnostics");
+    gtk_notebook_set_action_widget(GTK_NOTEBOOK(notebook), developer_check, GTK_PACK_END);
+    gtk_widget_set_visible(developer_check, TRUE);
 
     GtkWidget *ram_tab = build_ram_tab(w);
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook), ram_tab, gtk_label_new("RAM"));
@@ -1952,6 +2003,15 @@ static void on_activate(GtkApplication *app, gpointer user_data)
 
     /* SPD lives in the RAM tab's second row (Timings | Config/Electrical | SPD) */
 
+    developer_page = gtk_scrolled_window_new();
+    GtkWidget *developer_text = gtk_text_view_new();
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(developer_text), FALSE);
+    gtk_text_view_set_monospace(GTK_TEXT_VIEW(developer_text), TRUE);
+    developer_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(developer_text));
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(developer_page), developer_text);
+    gtk_notebook_append_page(GTK_NOTEBOOK(notebook), developer_page, gtk_label_new("PM Table (Developer)"));
+    gtk_widget_set_visible(developer_page, FALSE);
+    g_signal_connect(developer_check, "toggled", G_CALLBACK(on_developer_toggled), NULL);
 
     gtk_box_append(GTK_BOX(main_box), notebook);
 

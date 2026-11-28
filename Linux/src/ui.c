@@ -313,6 +313,18 @@ static GtkWidget *make_section_box(void)
 
 static GtkWidget *build_spd_content(app_widgets_t *w);  /* fwd (SPD sub-page) */
 
+static GtkWidget *make_scrollable_page(GtkWidget *content)
+{
+    GtkWidget *scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
+                                   GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    GtkWidget *viewport = gtk_viewport_new(NULL, NULL);
+    gtk_scrollable_set_vscroll_policy(GTK_SCROLLABLE(viewport), GTK_SCROLL_NATURAL);
+    gtk_viewport_set_child(GTK_VIEWPORT(viewport), content);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), viewport);
+    return scroll;
+}
+
 static GtkWidget *build_ram_tab(app_widgets_t *w)
 {
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
@@ -654,9 +666,13 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
     gtk_widget_set_margin_bottom(vbox, 8);
     gtk_widget_set_hexpand(vbox, TRUE);
 
-    GtkWidget *top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    /* Use a grid for the two height-for-width columns. A horizontal
+     * GtkBox measures child widths against the allocated height, which
+     * can be smaller than the wrapped telemetry column's minimum. */
+    GtkWidget *top = gtk_grid_new();
+    gtk_grid_set_column_spacing(GTK_GRID(top), 4);
+    gtk_grid_set_column_homogeneous(GTK_GRID(top), TRUE);
     gtk_widget_set_hexpand(top, TRUE);
-    gtk_box_set_homogeneous(GTK_BOX(top), TRUE);
 
     /* Left: ONE merged per-core table — kernel-side measurements (temp,
      * OS load) plus SMU PM-table metrics (clock, V, W, C0/CC6).
@@ -701,7 +717,7 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
             gtk_box_append(GTK_BOX(core_box), l);
         }
     }
-    gtk_box_append(GTK_BOX(top), core_box);
+    gtk_grid_attach(GTK_GRID(top), core_box, 0, 0, 1, 1);
 
     /* Right: package-level — fans, common temps, VID and PBO limits */
     GtkWidget *temp_box = make_section_box();
@@ -712,8 +728,10 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
         gtk_grid_set_column_spacing(GTK_GRID(g), 8);
         grid_row(g, 0, "Fans:", &w->lbl_fans);
         gtk_label_set_wrap(GTK_LABEL(w->lbl_fans), TRUE);
+        gtk_label_set_wrap_mode(GTK_LABEL(w->lbl_fans), PANGO_WRAP_WORD_CHAR);
         grid_row(g, 1, "Temps:", &w->lbl_tdie);
         gtk_label_set_wrap(GTK_LABEL(w->lbl_tdie), TRUE);
+        gtk_label_set_wrap_mode(GTK_LABEL(w->lbl_tdie), PANGO_WRAP_WORD_CHAR);
         int r = 2;
         grid_row(g, r++, "VID:",     &w->lbl_vid);
         gtk_box_append(GTK_BOX(temp_box), g);
@@ -833,7 +851,7 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
         gtk_box_append(GTK_BOX(temp_box), w->ccd_research_box);
         gtk_widget_set_visible(w->ccd_research_box, developer_enabled);
     }
-    gtk_box_append(GTK_BOX(top), temp_box);
+    gtk_grid_attach(GTK_GRID(top), temp_box, 1, 0, 1, 1);
     gtk_box_append(GTK_BOX(vbox), top);
 
     return vbox;
@@ -1097,10 +1115,7 @@ static GtkWidget *build_pbo_tab(app_widgets_t *w)
     gtk_widget_set_visible(w->pbo_candidates_box, developer_enabled);
     gtk_box_append(GTK_BOX(top), right);
 
-    GtkWidget *scroll = gtk_scrolled_window_new();
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), vbox);
-    return scroll;
+    return make_scrollable_page(vbox);
 }
 
 /* The channel whose UMC registers are shown: the one hosting the selected
@@ -2711,20 +2726,11 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     GtkWidget *ram_tab = build_ram_tab(w);
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook), ram_tab, gtk_label_new("RAM"));
 
-    /* CPU/Bench content can exceed the window on short displays; let them
-     * scroll so the window's min height stays below the content min (GTK
-     * warns otherwise: "Trying to measure ... needs at least ..."). */
-    GtkWidget *cpu_scroll = gtk_scrolled_window_new();
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(cpu_scroll),
-                                   GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(cpu_scroll), build_cpu_tab(w));
+    GtkWidget *cpu_scroll = make_scrollable_page(build_cpu_tab(w));
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook), cpu_scroll, gtk_label_new("CPU"));
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook), build_pbo_tab(w), gtk_label_new("PBO"));
 
-    GtkWidget *bench_scroll = gtk_scrolled_window_new();
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(bench_scroll),
-                                   GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(bench_scroll), build_bench_tab(w));
+    GtkWidget *bench_scroll = make_scrollable_page(build_bench_tab(w));
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook), bench_scroll, gtk_label_new("Benchmark"));
 
     /* SPD lives in the RAM tab's second row (Timings | Config/Electrical | SPD) */

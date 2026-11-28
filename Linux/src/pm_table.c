@@ -292,6 +292,9 @@ const pm_layout_t *pm_table_decode(uint32_t version, const float *table, int cou
         case PM_M_CORE_VOLTAGE: dst = out->core_voltages;   dst_count = &out->core_voltages_count; break;
         case PM_M_CORE_TEMP:    dst = out->core_temps_c;    dst_count = &out->core_temps_count; break;
         case PM_M_CORE_CLK:     dst = out->core_clocks_ghz; dst_count = &out->core_clocks_count; break;
+        case PM_M_CORE_BOOST_LIM:
+            if (version != 0x00620205 || f->confidence != PM_CONFIRMED) continue;
+            dst = out->core_fmax_ghz; dst_count = &out->core_fmax_count; break;
         case PM_M_CORE_C0:      dst = out->core_c0_pct;     dst_count = &out->core_res_count; break;
         case PM_M_CORE_CC1:     dst = out->core_cc1_pct;    dst_count = &out->core_res_count; break;
         case PM_M_CORE_CC6:     dst = out->core_cc6_pct;    dst_count = &out->core_res_count; break;

@@ -82,7 +82,6 @@ typedef struct {
     GtkWidget *lbl_core_freq[MAX_CORES];     /* MHz (cpufreq)                 */
     GtkWidget *lbl_core_pw[MAX_CORES];       /* W  (SMU PM table)             */
     GtkWidget *lbl_core_c0[MAX_CORES];       /* C0% (SMU PM table)            */
-    GtkWidget *lbl_core_co[MAX_CORES];
     GtkWidget *lbl_core_cc6[MAX_CORES];      /* CC6% (SMU PM table)           */
     int        cpu_core_volt_rows;
 
@@ -94,6 +93,11 @@ typedef struct {
 
     /* CPU tab — PBO limits (current / limit pairs) */
     GtkWidget *lbl_pbo_ppt, *lbl_pbo_tdc, *lbl_pbo_edc, *lbl_pbo_thermal;
+
+    /* PBO tab — configuration snapshot */
+    GtkWidget *lbl_pbo_core[MAX_CORES], *lbl_core_co[MAX_CORES];
+    GtkWidget *lbl_core_fmax[MAX_CORES];
+    GtkWidget *lbl_config_fmax, *lbl_config_co;
 
     /* Benchmark tab — RAM */
     GtkWidget *btn_bench_run;

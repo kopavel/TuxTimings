@@ -290,7 +290,7 @@ static void fill_gnr620205(float *t)
         t[397 + i] = 2.0f + 0.1f * i;         /* CC1 %         */
         t[413 + i] = 96.5f - 0.2f * i;        /* CC6 %         */
     }
-    t[445] = 5.7f;                            /* configured Fmax */
+    for (int i = 0; i < 16; i++) t[445 + i] = 5.75f; /* configured Fmax */
     t[595] = 50.0f; t[596] = 49.0f;           /* CCD local temp */
     t[611] = 48.0f; t[612] = 48.0f;
 }
@@ -330,6 +330,9 @@ static void test_pm_gnr620205_golden(void)
         EXPECT(fabsf(m.core_clocks_ghz[i] - (3.5f + 0.05f * i)) < 0.001f,
                "core %d clock %.3f", i, m.core_clocks_ghz[i]);
     EXPECT(fabsf(m.core_clock_mhz - 4250.0f) < 0.5f, "aggregate max clock MHz");
+    EXPECT(m.core_fmax_count == 16, "configured Fmax count %d", m.core_fmax_count);
+    for (int i = 0; i < 16; i++)
+        EXPECT(fabsf(m.core_fmax_ghz[i] - 5.75f) < 0.001f, "configured Fmax core %d", i);
     EXPECT(m.has_ccd_local[0] && fabsf(m.ccd_local_c[0] - 50.0f) < 0.01f,
            "CCD0 local temperature");
     EXPECT(m.has_ccd_local[1] && fabsf(m.ccd_local_c[1] - 49.0f) < 0.01f,

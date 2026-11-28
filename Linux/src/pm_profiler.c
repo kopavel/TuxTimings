@@ -124,6 +124,23 @@ static gboolean topology(profiler_t *p)
     return p->ncpu > 0;
 }
 
+/* UI entry point: use the same discovered topology as the profiler. */
+void pm_read_co_current(int values[MAX_CORES], bool valid[MAX_CORES])
+{
+    memset(valid, 0, MAX_CORES * sizeof(*valid));
+    uint32_t version = 0;
+    FILE *f = fopen(PM_PATH "pm_table_version", "rb");
+    if (!f) return;
+    if (fread(&version, sizeof(version), 1, f) != 1) version = 0;
+    fclose(f);
+    if (version != 0x00620205) return;
+
+    profiler_t *p = g_new0(profiler_t, 1);
+    if (topology(p) && p->ncore == 16 && p->ngroup == 2)
+        pm_read_co(version, p->ncore, p->ngroup, values, valid, NULL);
+    g_free(p);
+}
+
 static gpointer burn(gpointer data)
 {
     worker_t *w = data;

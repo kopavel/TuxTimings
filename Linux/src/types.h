@@ -76,6 +76,8 @@ typedef struct {
     float memory_clock_mhz; /* reserved */
     float core_clocks_ghz[MAX_CORES];
     int   core_clocks_count;
+    float core_fmax_ghz[MAX_CORES]; /* configured ceiling, not dynamic clock */
+    int   core_fmax_count;
     /* Temps */
     float cpu_temp_c;
     float core_temps_c[MAX_CORES];

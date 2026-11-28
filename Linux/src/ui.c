@@ -7,7 +7,7 @@
 #include <locale.h>
 #include <unistd.h>
 
-void pm_read_co(uint32_t version, int cores, int groups, int values[16], bool valid[16], FILE *report);
+void pm_read_co_current(int values[MAX_CORES], bool valid[MAX_CORES]);
 
 /* ── CSS theme (GitHub dark) ────────────────────────────────────────── */
 
@@ -502,8 +502,8 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
         GtkWidget *g = gtk_grid_new();
         gtk_grid_set_row_spacing(GTK_GRID(g), 2);
         gtk_grid_set_column_spacing(GTK_GRID(g), 8);
-        const char *hdr[] = { "Core", "°C", "OS T0/T1", "MHz", "V", "W", "C0%", "CC6%", "CO" };
-        for (int c = 0; c < 9; c++)
+        const char *hdr[] = { "Core", "°C", "OS T0/T1", "MHz", "V", "W", "C0%", "CC6%" };
+        for (int c = 0; c < 8; c++)
             gtk_grid_attach(GTK_GRID(g), make_label(hdr[c], "label"), c, 0, 1, 1);
         for (int i = 0; i < MAX_CORES; i++) {
             char lbl[8];
@@ -518,8 +518,7 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
             gtk_grid_attach(GTK_GRID(g), w->lbl_core_pw[i]   = make_value("—"), 5, rr, 1, 1);
             gtk_grid_attach(GTK_GRID(g), w->lbl_core_c0[i]   = make_value("—"), 6, rr, 1, 1);
             gtk_grid_attach(GTK_GRID(g), w->lbl_core_cc6[i]  = make_value("—"), 7, rr, 1, 1);
-            gtk_grid_attach(GTK_GRID(g), w->lbl_core_co[i] = make_value("—"), 8, rr, 1, 1);
-            for (int c = 0; c < 9; c++)
+            for (int c = 0; c < 8; c++)
                 gtk_widget_set_visible(gtk_grid_get_child_at(GTK_GRID(g), c, rr), FALSE);
         }
         w->cpu_core_volt_rows = 0;
@@ -530,7 +529,6 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
             "• V, W — per-core voltage and power from the SMU PM table",
             "• C0% — silicon-measured core-awake share (not OS load)",
             "• CC6% — core deep-sleep share; C0+CC1+CC6 ~= 100%",
-            "• CO — Curve Optimizer margin, read once at startup (supported SMU only)",
         };
         for (size_t b = 0; b < sizeof(bullets) / sizeof(bullets[0]); b++) {
             GtkWidget *l = make_label(bullets[b], "label");
@@ -563,6 +561,114 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
     gtk_box_append(GTK_BOX(vbox), top);
 
     return vbox;
+}
+
+/* ── PBO configuration tab (snapshot, not part of the live CPU timer) ── */
+
+static void refresh_pbo(app_widgets_t *w)
+{
+    const smu_metrics_t *m = &w->summary.metrics;
+    int values[MAX_CORES] = {0};
+    bool valid[MAX_CORES] = {false};
+    int cnt = m->core_usage_count;
+    if (m->core_clocks_count > cnt) cnt = m->core_clocks_count;
+    if (m->core_voltages_count > cnt) cnt = m->core_voltages_count;
+    if (m->core_fmax_count > cnt) cnt = m->core_fmax_count;
+    if (cnt > MAX_CORES) cnt = MAX_CORES;
+
+    pm_read_co_current(values, valid);
+    float fmax = 0.0f;
+    int co_count = 0;
+    for (int i = 0; i < MAX_CORES; i++) {
+        gboolean show = i < cnt || valid[i];
+        gtk_widget_set_visible(w->lbl_pbo_core[i], show);
+        gtk_widget_set_visible(w->lbl_core_co[i], show);
+        gtk_widget_set_visible(w->lbl_core_fmax[i], show);
+        if (valid[i]) {
+            set_label_fmt(w->lbl_core_co[i], "%+d", values[i]);
+            co_count++;
+        } else {
+            set_label_text(w->lbl_core_co[i], "N/A");
+        }
+        if (i < m->core_fmax_count && m->core_fmax_ghz[i] > 0.0f) {
+            set_label_fmt(w->lbl_core_fmax[i], "%.0f", 1000.0 * m->core_fmax_ghz[i]);
+            if (m->core_fmax_ghz[i] > fmax) fmax = m->core_fmax_ghz[i];
+        } else {
+            set_label_text(w->lbl_core_fmax[i], "N/A");
+        }
+    }
+    if (fmax > 0.0f)
+        set_label_fmt(w->lbl_config_fmax, "%.0f MHz", 1000.0 * fmax);
+    else
+        set_label_text(w->lbl_config_fmax, "N/A");
+    if (co_count)
+        set_label_fmt(w->lbl_config_co, "%d cores read", co_count);
+    else
+        set_label_text(w->lbl_config_co, "N/A");
+}
+
+static void on_pbo_refresh(GtkButton *button, gpointer data)
+{
+    (void)button;
+    refresh_pbo(data);
+}
+
+static GtkWidget *build_pbo_tab(app_widgets_t *w)
+{
+    GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_set_margin_top(vbox, 8);
+    gtk_widget_set_margin_start(vbox, 8);
+    gtk_widget_set_margin_end(vbox, 8);
+    gtk_widget_set_margin_bottom(vbox, 8);
+
+    GtkWidget *top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    gtk_box_set_homogeneous(GTK_BOX(top), TRUE);
+    gtk_box_append(GTK_BOX(vbox), top);
+
+    GtkWidget *left = make_section_box();
+    gtk_box_append(GTK_BOX(left), make_label("Per-core Configuration", "section-title"));
+    GtkWidget *g = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(g), 2);
+    gtk_grid_set_column_spacing(GTK_GRID(g), 8);
+    const char *hdr[] = {"Core", "CO", "Fmax (MHz)"};
+    for (int c = 0; c < 3; c++)
+        gtk_grid_attach(GTK_GRID(g), make_label(hdr[c], "label"), c, 0, 1, 1);
+    for (int i = 0; i < MAX_CORES; i++) {
+        char lbl[16];
+        snprintf(lbl, sizeof(lbl), "C%d:", i);
+        w->lbl_pbo_core[i] = make_label(lbl, "label");
+        w->lbl_core_co[i] = make_value("N/A");
+        w->lbl_core_fmax[i] = make_value("N/A");
+        gtk_grid_attach(GTK_GRID(g), w->lbl_pbo_core[i], 0, i+1, 1, 1);
+        gtk_grid_attach(GTK_GRID(g), w->lbl_core_co[i], 1, i+1, 1, 1);
+        gtk_grid_attach(GTK_GRID(g), w->lbl_core_fmax[i], 2, i+1, 1, 1);
+    }
+    gtk_box_append(GTK_BOX(left), g);
+    GtkWidget *legend = make_label("CO — Curve Optimizer margin. Fmax — configured boost ceiling, not dynamic frequency.", "label");
+    gtk_label_set_wrap(GTK_LABEL(legend), TRUE);
+    gtk_box_append(GTK_BOX(left), legend);
+    gtk_box_append(GTK_BOX(top), left);
+
+    GtkWidget *right = make_section_box();
+    gtk_box_append(GTK_BOX(right), make_label("PBO Configuration", "section-title"));
+    GtkWidget *config = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(config), 2);
+    gtk_grid_set_column_spacing(GTK_GRID(config), 8);
+    grid_row(config, 0, "Configured Fmax (max):", &w->lbl_config_fmax);
+    grid_row(config, 1, "Curve Optimizer:", &w->lbl_config_co);
+    gtk_box_append(GTK_BOX(right), config);
+    GtkWidget *note = make_label("Read-only snapshot at startup or on request. Live PPT, TDC, EDC and thermal limits remain in CPU.", "label");
+    gtk_label_set_wrap(GTK_LABEL(note), TRUE);
+    gtk_box_append(GTK_BOX(right), note);
+    GtkWidget *button = gtk_button_new_with_label("Refresh configuration");
+    g_signal_connect(button, "clicked", G_CALLBACK(on_pbo_refresh), w);
+    gtk_box_append(GTK_BOX(right), button);
+    gtk_box_append(GTK_BOX(top), right);
+
+    GtkWidget *scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), vbox);
+    return scroll;
 }
 
 /* The channel whose UMC registers are shown: the one hosting the selected
@@ -1463,29 +1569,14 @@ static void refresh_ui(app_widgets_t *w)
         if (m->core_power_count    > cnt) cnt = m->core_power_count;
         if (m->core_res_count      > cnt) cnt = m->core_res_count;
         if (cnt > MAX_CORES) cnt = MAX_CORES;
-        static bool co_attempted = false, co_valid[16];
-        static int co_values[16];
-        if (!co_attempted && cnt == 16) {
-            uint32_t version = 0;
-            FILE *f = fopen("/sys/kernel/ryzen_smu_drv/pm_table_version", "rb");
-            if (f) {
-                if (fread(&version, sizeof(version), 1, f) != 1) version = 0;
-                fclose(f);
-            }
-            co_attempted = true;
-            if (version == 0x00620205)
-                pm_read_co(version, 16, 2, co_values, co_valid, NULL);
-        }
         for (int i = 0; i < MAX_CORES; i++) {
             gboolean row = (i < cnt);
-            GtkWidget *cells[9] = { w->lbl_core_volt_lbl[i], w->lbl_core_t[i],
+            GtkWidget *cells[8] = { w->lbl_core_volt_lbl[i], w->lbl_core_t[i],
                                     w->lbl_core_load[i],     w->lbl_core_freq[i],
                                     w->lbl_core_volt[i],     w->lbl_core_pw[i],
-                                    w->lbl_core_c0[i],       w->lbl_core_cc6[i], w->lbl_core_co[i] };
-            for (int c = 0; c < 9; c++) gtk_widget_set_visible(cells[c], row);
+                                    w->lbl_core_c0[i],       w->lbl_core_cc6[i] };
+            for (int c = 0; c < 8; c++) gtk_widget_set_visible(cells[c], row);
             if (!row) continue;
-            if (co_valid[i]) set_label_fmt(w->lbl_core_co[i], "%+d", co_values[i]);
-            else set_label_text(w->lbl_core_co[i], "—");
             if (i < m->core_temps_count && m->core_temps_c[i] > 0.0f)
                 set_label_fmt(w->lbl_core_t[i], "%.1f\xC2\xB0""C",
                               (double)m->core_temps_c[i]);
@@ -2018,6 +2109,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
                                    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(cpu_scroll), build_cpu_tab(w));
     gtk_notebook_append_page(GTK_NOTEBOOK(notebook), cpu_scroll, gtk_label_new("CPU"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(notebook), build_pbo_tab(w), gtk_label_new("PBO"));
 
     GtkWidget *bench_scroll = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(bench_scroll),
@@ -2041,6 +2133,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
 
     /* Initial data load */
     refresh_ui(w);
+    refresh_pbo(w);
 
     /* 1-second refresh timer */
     g_timeout_add(1000, on_refresh, w);

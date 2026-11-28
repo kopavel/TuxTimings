@@ -11,6 +11,7 @@
 #include <sys/types.h>
 #include <fcntl.h>
 #include "pm_table.h"
+#include "pbo_config.h"
 
 #define PM_PATH "/sys/kernel/ryzen_smu_drv/"
 typedef struct {
@@ -30,52 +31,14 @@ typedef struct {
 } profiler_t;
 typedef struct { profiler_t *p; int cpu; } worker_t;
 
-/* Granite Ridge GET PSM margin (RSMU 0xD5).
- * Protocol and core mask: Death4two/RyzenSMUDebug-LINUX, libsmu and
- * smu_debug_tool.c. No setter or command probing. */
-void pm_read_co(uint32_t version, int cores, int groups, int values[16], bool valid[16], FILE *report)
-{
-    memset(valid, 0, 16 * sizeof(*valid));
-    if (version != 0x00620205 || cores != 16 || groups != 2) {
-        if (report) fprintf(report, "# curve_optimizer=unavailable (unsupported layout/topology)\n");
-        return;
-    }
-    int a = open(PM_PATH "smu_args", O_RDWR | O_CLOEXEC);
-    int c = open(PM_PATH "rsmu_cmd", O_RDWR | O_CLOEXEC);
-    if (a < 0 || c < 0) {
-        if (report) fprintf(report, "# curve_optimizer=unavailable (mailbox access)\n");
-        goto done;
-    }
-    if (report) fprintf(report, "# curve_optimizer_source=RSMU_GET_0xD5; experimental\n");
-    for (unsigned i = 0; i < 16; i++) {
-        uint32_t args[6] = { ((i / 8u << 8) | (i % 8u)) << 20 };
-        uint32_t cmd = 0xd5, status = 0;
-        if (lseek(a, 0, SEEK_SET) < 0 || write(a, args, sizeof(args)) != sizeof(args) ||
-            lseek(c, 0, SEEK_SET) < 0 || write(c, &cmd, sizeof(cmd)) != sizeof(cmd) ||
-            lseek(c, 0, SEEK_SET) < 0 || read(c, &status, sizeof(status)) != sizeof(status) ||
-            status != 1 || lseek(a, 0, SEEK_SET) < 0 ||
-            read(a, args, sizeof(args)) != sizeof(args)) {
-            if (report) fprintf(report, "# curve_optimizer_smu_core_%u=unavailable; status=0x%x\n", i, status);
-            break;
-        }
-        int32_t margin = (int32_t)args[0];
-        if (margin >= -60 && margin <= 60) {
-            values[i] = margin; valid[i] = true;
-            if (report) fprintf(report, "# curve_optimizer_smu_core_%u=%d; raw=0x%08x\n", i, margin, args[0]);
-        } else if (report) {
-            fprintf(report, "# curve_optimizer_smu_core_%u=unavailable; raw=0x%08x\n", i, args[0]);
-        }
-    }
-done:
-    if (a >= 0) close(a);
-    if (c >= 0) close(c);
-}
-
 static void report_co(profiler_t *p)
 {
     int values[16];
     bool valid[16];
     pm_read_co(p->version, p->ncore, p->ngroup, values, valid, p->file);
+    pbo_candidates_t candidates;
+    backend_read_pbo_candidates(&candidates);
+    pbo_report_candidates(p->file, &candidates);
 }
 
 static int sysint(const char *path)
@@ -138,6 +101,21 @@ void pm_read_co_current(int values[MAX_CORES], bool valid[MAX_CORES])
     profiler_t *p = g_new0(profiler_t, 1);
     if (topology(p) && p->ncore == 16 && p->ngroup == 2)
         pm_read_co(version, p->ncore, p->ngroup, values, valid, NULL);
+    g_free(p);
+}
+
+void pbo_read_experimental_current(pbo_experimental_t *out, bool include_curve)
+{
+    memset(out, 0, sizeof(*out));
+    uint32_t version = 0;
+    FILE *f = fopen(PM_PATH "pm_table_version", "rb");
+    if (!f) return;
+    if (fread(&version, sizeof(version), 1, f) != 1) version = 0;
+    fclose(f);
+    if (version != 0x00620205) return;
+    profiler_t *p = g_new0(profiler_t, 1);
+    if (topology(p))
+        pbo_read_experimental(version, p->ncore, p->ngroup, out, include_curve);
     g_free(p);
 }
 

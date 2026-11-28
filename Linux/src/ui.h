@@ -98,6 +98,8 @@ typedef struct {
     GtkWidget *lbl_pbo_core[MAX_CORES], *lbl_core_co[MAX_CORES];
     GtkWidget *lbl_core_fmax[MAX_CORES];
     GtkWidget *lbl_config_fmax;
+    GtkWidget *pbo_candidates_box, *lbl_pbo_candidate[2];
+    GtkWidget *lbl_pbo_scalar, *lbl_pbo_smu_fmax, *lbl_curve_shaper[5][3], *lbl_pbo_query_status;
 
     /* Benchmark tab — RAM */
     GtkWidget *btn_bench_run;

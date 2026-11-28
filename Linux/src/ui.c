@@ -8,7 +8,7 @@
 #include <locale.h>
 #include <unistd.h>
 
-void pm_read_co_current(int values[MAX_CORES], bool valid[MAX_CORES]);
+#include "pbo_config.h"
 
 /* ── GTK theme integration ──────────────────────────────────────────── */
 
@@ -730,6 +730,43 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
 
 /* ── PBO configuration tab (snapshot, not part of the live CPU timer) ── */
 
+static void refresh_pbo_candidates(app_widgets_t *w)
+{
+    if (!w->pbo_candidates_box) return;
+    gtk_widget_set_visible(w->pbo_candidates_box, developer_enabled);
+    if (!developer_enabled) return;
+    pbo_candidates_t data;
+    backend_read_pbo_candidates(&data);
+    for (int i = 0; i < 2; i++) {
+        if (data.valid[i])
+            set_label_fmt(w->lbl_pbo_candidate[i], "%.6g", (double)data.word[i]);
+        else
+            set_label_text(w->lbl_pbo_candidate[i], "N/A");
+    }
+}
+
+/* All three GETs are validated on the exact supported layout.
+ * Developer mode only controls raw diagnostics, not the normal snapshot. */
+static void refresh_pbo_getters(app_widgets_t *w)
+{
+    pbo_experimental_t x;
+    pbo_read_experimental_current(&x, true);
+    if (x.scalar_valid)
+        set_label_fmt(w->lbl_pbo_scalar, "%.2fx", (double)x.scalar);
+    else set_label_text(w->lbl_pbo_scalar, "N/A");
+    if (x.fmax_valid)
+        set_label_fmt(w->lbl_pbo_smu_fmax, "%u MHz", x.fmax_mhz);
+    else set_label_text(w->lbl_pbo_smu_fmax, "N/A");
+    for (int i = 0; i < 5; i++)
+        for (int t = 0; t < 3; t++)
+            if (x.curve_valid[i])
+                set_label_fmt(w->lbl_curve_shaper[i][t], x.curve[i][t] == 0 ? "%d" : "%+d", x.curve[i][t]);
+            else set_label_text(w->lbl_curve_shaper[i][t], "N/A");
+    set_label_fmt(w->lbl_pbo_query_status, "GET status: %02X / %02X / %02X",
+                  x.status[0], x.status[1], x.status[2]);
+
+}
+
 static void refresh_pbo(app_widgets_t *w)
 {
     const smu_metrics_t *m = &w->summary.metrics;
@@ -749,7 +786,7 @@ static void refresh_pbo(app_widgets_t *w)
         gtk_widget_set_visible(w->lbl_core_co[i], show);
         gtk_widget_set_visible(w->lbl_core_fmax[i], show);
         if (valid[i]) {
-            set_label_fmt(w->lbl_core_co[i], "%+d", values[i]);
+            set_label_fmt(w->lbl_core_co[i], values[i] == 0 ? "%d" : "%+d", values[i]);
         } else {
             set_label_text(w->lbl_core_co[i], "N/A");
         }
@@ -764,12 +801,14 @@ static void refresh_pbo(app_widgets_t *w)
         set_label_fmt(w->lbl_config_fmax, "%.0f MHz", 1000.0 * fmax);
     else
         set_label_text(w->lbl_config_fmax, "N/A");
+    refresh_pbo_candidates(w);
 }
 
 static void on_pbo_refresh(GtkButton *button, gpointer data)
 {
     (void)button;
     refresh_pbo(data);
+    refresh_pbo_getters(data);
 }
 
 static GtkWidget *build_pbo_tab(app_widgets_t *w)
@@ -790,14 +829,19 @@ static GtkWidget *build_pbo_tab(app_widgets_t *w)
     gtk_grid_set_row_spacing(GTK_GRID(g), 2);
     gtk_grid_set_column_spacing(GTK_GRID(g), 8);
     const char *hdr[] = {"Core", "CO", "Fmax (MHz)"};
-    for (int c = 0; c < 3; c++)
-        gtk_grid_attach(GTK_GRID(g), make_label(hdr[c], "label"), c, 0, 1, 1);
+    for (int c = 0; c < 3; c++) {
+        GtkWidget *header = make_label(hdr[c], "label");
+        if (c > 0) gtk_label_set_xalign(GTK_LABEL(header), 1.0f);
+        gtk_grid_attach(GTK_GRID(g), header, c, 0, 1, 1);
+    }
     for (int i = 0; i < MAX_CORES; i++) {
         char lbl[16];
         snprintf(lbl, sizeof(lbl), "C%d:", i);
         w->lbl_pbo_core[i] = make_label(lbl, "label");
         w->lbl_core_co[i] = make_value("N/A");
         w->lbl_core_fmax[i] = make_value("N/A");
+        gtk_label_set_xalign(GTK_LABEL(w->lbl_core_co[i]), 1.0f);
+        gtk_label_set_xalign(GTK_LABEL(w->lbl_core_fmax[i]), 1.0f);
         gtk_grid_attach(GTK_GRID(g), w->lbl_pbo_core[i], 0, i+1, 1, 1);
         gtk_grid_attach(GTK_GRID(g), w->lbl_core_co[i], 1, i+1, 1, 1);
         gtk_grid_attach(GTK_GRID(g), w->lbl_core_fmax[i], 2, i+1, 1, 1);
@@ -809,18 +853,78 @@ static GtkWidget *build_pbo_tab(app_widgets_t *w)
     gtk_box_append(GTK_BOX(top), left);
 
     GtkWidget *right = make_section_box();
-    gtk_box_append(GTK_BOX(right), make_label("PBO Configuration", "section-title"));
+    GtkWidget *heading = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    GtkWidget *heading_label = make_label("PBO Configuration", "section-title");
+    gtk_widget_set_hexpand(heading_label, TRUE);
+    gtk_widget_set_halign(heading_label, GTK_ALIGN_START);
+    gtk_widget_set_valign(heading_label, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(heading), heading_label);
+    GtkWidget *button = gtk_button_new_from_icon_name("view-refresh-symbolic");
+    gtk_widget_set_tooltip_text(button, "Refresh configuration");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(button),
+                                   GTK_ACCESSIBLE_PROPERTY_LABEL,
+                                   "Refresh configuration", -1);
+    gtk_widget_add_css_class(button, "flat");
+    gtk_widget_set_valign(button, GTK_ALIGN_CENTER);
+    g_signal_connect(button, "clicked", G_CALLBACK(on_pbo_refresh), w);
+    gtk_box_append(GTK_BOX(heading), button);
+    gtk_box_append(GTK_BOX(right), heading);
     GtkWidget *config = gtk_grid_new();
     gtk_grid_set_row_spacing(GTK_GRID(config), 2);
     gtk_grid_set_column_spacing(GTK_GRID(config), 8);
-    grid_row(config, 0, "Configured Fmax (max):", &w->lbl_config_fmax);
+    grid_row(config, 0, "PM Fmax (max):", &w->lbl_config_fmax);
+    grid_row(config, 1, "PBO Scalar:", &w->lbl_pbo_scalar);
+    grid_row(config, 2, "SMU Boost Limit:", &w->lbl_pbo_smu_fmax);
+    gtk_label_set_xalign(GTK_LABEL(w->lbl_config_fmax), 1.0f);
+    gtk_label_set_xalign(GTK_LABEL(w->lbl_pbo_scalar), 1.0f);
+    gtk_label_set_xalign(GTK_LABEL(w->lbl_pbo_smu_fmax), 1.0f);
     gtk_box_append(GTK_BOX(right), config);
     GtkWidget *note = make_label("Read-only snapshot at startup or on request. Live PPT, TDC, EDC and thermal limits remain in CPU.", "label");
     gtk_label_set_wrap(GTK_LABEL(note), TRUE);
     gtk_box_append(GTK_BOX(right), note);
-    GtkWidget *button = gtk_button_new_with_label("Refresh configuration");
-    g_signal_connect(button, "clicked", G_CALLBACK(on_pbo_refresh), w);
-    gtk_box_append(GTK_BOX(right), button);
+    GtkWidget *curve_box = make_section_box();
+    gtk_widget_set_vexpand(curve_box, FALSE);
+    gtk_widget_set_valign(curve_box, GTK_ALIGN_START);
+    gtk_box_append(GTK_BOX(curve_box), make_label("Curve Shaper", "section-title"));
+    GtkWidget *curve_grid = gtk_grid_new();
+    gtk_grid_set_column_spacing(GTK_GRID(curve_grid), 8);
+    gtk_grid_set_row_spacing(GTK_GRID(curve_grid), 2);
+    const char *curve_headers[] = {"Frequency", "Low Temp", "Med Temp", "High Temp"};
+    for (int j = 0; j < 4; j++) {
+        GtkWidget *header = make_label(curve_headers[j], "label");
+        if (j > 0) gtk_label_set_xalign(GTK_LABEL(header), 1.0f);
+        gtk_grid_attach(GTK_GRID(curve_grid), header, j, 0, 1, 1);
+    }
+    const char *tiers[] = {"Minimum", "Low", "Medium", "High", "Maximum"};
+    for (int i = 0; i < 5; i++) {
+        gtk_grid_attach(GTK_GRID(curve_grid), make_label(tiers[i], "label"), 0, i+1, 1, 1);
+        for (int t = 0; t < 3; t++) {
+            w->lbl_curve_shaper[i][t] = make_value("N/A");
+            gtk_label_set_xalign(GTK_LABEL(w->lbl_curve_shaper[i][t]), 1.0f);
+            gtk_grid_attach(GTK_GRID(curve_grid), w->lbl_curve_shaper[i][t], t+1, i+1, 1, 1);
+        }
+    }
+    gtk_box_append(GTK_BOX(curve_box), curve_grid);
+    gtk_box_append(GTK_BOX(right), curve_box);
+    w->pbo_candidates_box = make_section_box();
+    gtk_widget_set_vexpand(w->pbo_candidates_box, FALSE);
+    gtk_widget_set_valign(w->pbo_candidates_box, GTK_ALIGN_START);
+    gtk_box_append(GTK_BOX(w->pbo_candidates_box), make_label("PBO Candidates (Unverified)", "section-title"));
+    GtkWidget *candidate_grid = gtk_grid_new();
+    gtk_grid_set_column_spacing(GTK_GRID(candidate_grid), 8);
+    grid_row(candidate_grid, 0, "PM[609]:", &w->lbl_pbo_candidate[0]);
+    grid_row(candidate_grid, 1, "PM[610]:", &w->lbl_pbo_candidate[1]);
+    for (int i = 0; i < 2; i++)
+        gtk_label_set_xalign(GTK_LABEL(w->lbl_pbo_candidate[i]), 1.0f);
+    gtk_box_append(GTK_BOX(w->pbo_candidates_box), candidate_grid);
+    w->lbl_pbo_query_status = make_label("Experimental GETs: use Refresh configuration", "label");
+    gtk_label_set_wrap(GTK_LABEL(w->lbl_pbo_query_status), TRUE);
+    gtk_box_append(GTK_BOX(w->pbo_candidates_box), w->lbl_pbo_query_status);
+    GtkWidget *candidate_note = make_label("PM words: possible CCD boost ceilings. Exact meaning remains under investigation.", "label");
+    gtk_label_set_wrap(GTK_LABEL(candidate_note), TRUE);
+    gtk_box_append(GTK_BOX(w->pbo_candidates_box), candidate_note);
+    gtk_box_append(GTK_BOX(right), w->pbo_candidates_box);
+    gtk_widget_set_visible(w->pbo_candidates_box, developer_enabled);
     gtk_box_append(GTK_BOX(top), right);
 
     GtkWidget *scroll = gtk_scrolled_window_new();
@@ -1930,13 +2034,14 @@ static void refresh_developer(void)
 
 static void on_developer_toggled(GSimpleAction *action, GVariant *value, gpointer data)
 {
-    (void)data;
+    app_widgets_t *w = g_object_get_data(G_OBJECT(data), "app-widgets");
     if (!value || !developer_page) return;
     developer_enabled = g_variant_get_boolean(value);
     gtk_widget_set_visible(developer_page, developer_enabled);
     g_simple_action_set_state(action, value);
     if (!developer_config_save(developer_enabled))
         g_warning("TuxTimings: could not save developer mode preference");
+    if (w) refresh_pbo_candidates(w);
     refresh_developer();
 }
 
@@ -2334,6 +2439,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     g_signal_connect(w->combo_modules, "notify::selected", G_CALLBACK(on_module_changed), w);
     gtk_box_append(GTK_BOX(header_top), w->combo_modules);
 
+    g_object_set_data(G_OBJECT(w->window), "app-widgets", w);
     gtk_box_append(GTK_BOX(header_top), build_app_menu(w->window));
     gtk_box_append(GTK_BOX(header), header_top);
 
@@ -2385,6 +2491,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     /* Initial data load */
     refresh_ui(w);
     refresh_pbo(w);
+    refresh_pbo_getters(w);
     refresh_developer();
 
     /* 1-second refresh timer */

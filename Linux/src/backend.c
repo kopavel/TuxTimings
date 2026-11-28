@@ -1,5 +1,6 @@
 #include "backend.h"
 #include "pm_table.h"
+#include "pbo_config.h"
 #include "dram.h"
 #include "util.h"
 #include "spd_decode.h"
@@ -1215,6 +1216,16 @@ static int read_pm_table_raw(float **out_floats, int *out_count)
 
 
 /* ── Public API ─────────────────────────────────────────────────────── */
+
+void backend_read_pbo_candidates(pbo_candidates_t *out)
+{
+    float *table = NULL;
+    int count = 0;
+    uint32_t version = read_smu_uint32("pm_table_version");
+    read_pm_table_raw(&table, &count);
+    pbo_decode_candidates(version, table, count, out);
+    free(table);
+}
 
 char *backend_read_pm_debug(void)
 {

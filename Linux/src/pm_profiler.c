@@ -1,3 +1,4 @@
+#include "build_version.h"
 #define _GNU_SOURCE
 #include <gtk/gtk.h>
 #include <sched.h>
@@ -461,6 +462,7 @@ void on_pm_profiler(GSimpleAction *action, gpointer parent)
     }
     p->file = fdopen(fd, "w");
     if (!p->file) { close(fd); finish(p, "Cannot open report"); return; }
+    fprintf(p->file, "# TuxTimings Build: %s\n", APP_VERSION);
     fprintf(p->file, "# PM profiler v6; version=0x%08x; words=%d; groups=%d; cores=%d\n",
             (unsigned)p->version, p->words, p->ngroup, p->ncore);
     for (int i = 0; i < p->ncpu; i++)

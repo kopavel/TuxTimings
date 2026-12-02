@@ -12,7 +12,7 @@
 
 /* ── GTK theme integration ──────────────────────────────────────────── */
 
-#define APP_VERSION "v1.0.5"
+#include "build_version.h"
 
 /* float→double promotion in variadic snprintf calls is harmless here */
 #pragma GCC diagnostic ignored "-Wdouble-promotion"
@@ -2712,7 +2712,10 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     GtkWidget *board_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     w->lbl_board_info = make_label("", "footer-muted");
     gtk_widget_set_hexpand(w->lbl_board_info, TRUE);
-    GtkWidget *lbl_version = make_label(APP_VERSION, "footer-muted");
+    gtk_label_set_ellipsize(GTK_LABEL(w->lbl_board_info), PANGO_ELLIPSIZE_END);
+    GtkWidget *lbl_version = make_label(APP_VERSION_SHORT, "footer-muted");
+    gtk_widget_set_tooltip_text(lbl_version, APP_VERSION);
+    gtk_widget_set_hexpand(lbl_version, FALSE);
     gtk_widget_set_margin_start(lbl_version, 8);
     gtk_label_set_xalign(GTK_LABEL(lbl_version), 1.0f);
     gtk_box_append(GTK_BOX(board_row), w->lbl_board_info);

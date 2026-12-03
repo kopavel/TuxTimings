@@ -31,7 +31,10 @@ static void pm_dump_emit(void *ctx, const char *fmt, ...)
     va_start(ap, fmt);
     int n = vsnprintf(c->buf + *c->off, c->cap - *c->off, fmt, ap);
     va_end(ap);
-    if (n > 0) *c->off += (size_t)n;
+    if (n > 0) {
+        size_t remaining = c->cap - *c->off;
+        *c->off += (size_t)n < remaining ? (size_t)n : remaining - 1;
+    }
 }
 
 /* GCC conservatively warns about format truncation for sysfs path buffers
@@ -1897,10 +1900,12 @@ char *backend_read_debug_dump(void)
     size_t off = 0;
 
 #define DUMP(fmt, ...) \
-    do { off += (size_t)snprintf(buf + off, cap - off, fmt, ##__VA_ARGS__); } while (0)
+    do { struct pm_dump_ctx ctx = { buf, cap, &off }; pm_dump_emit(&ctx, fmt, ##__VA_ARGS__); } while (0)
 
     /* ── SMU sysfs values ─────────────────────────────────────────── */
     DUMP("TuxTimings Build: %s\n\n", APP_VERSION);
+    DUMP("Board: %s\nBIOS: %s (%s)\nAGESA: %s\n\n",
+         s_board_product, s_bios_version, s_bios_date, s_agesa_version);
     DUMP("=== SMU Info ===\n");
     {
         char tmp[256];
@@ -2040,7 +2045,7 @@ char *backend_read_debug_dump(void)
         dump_electrical(buf, cap, &off, &aod);
     }
 
-    /* ── hwmon inventory (fan/thermal chip visibility) ──────────── */
+    /* Read-only hwmon inventory, including stopped fans and PWM modes. */
     DUMP("\n=== hwmon devices ===\n");
     {
         DIR *hw = opendir("/sys/class/hwmon");
@@ -2049,19 +2054,62 @@ char *backend_read_debug_dump(void)
         } else {
             struct dirent *e;
             while ((e = readdir(hw))) {
-                if (e->d_name[0] == '.') continue;
-                char p[640], nm[64];
-                snprintf(p, sizeof(p), "/sys/class/hwmon/%s/name", e->d_name);
+                if (strncmp(e->d_name, "hwmon", 5) != 0) continue;
+                char dir[640], p[640], nm[128], link[640];
+                snprintf(dir, sizeof(dir), "/sys/class/hwmon/%s", e->d_name);
+                snprintf(p, sizeof(p), "%s/name", dir);
                 if (!read_file_string(p, nm, sizeof(nm))) continue;
-                int fans = 0;
-                for (int i = 1; i <= 15; i++) {
-                    char fp[640];
-                    snprintf(fp, sizeof(fp), "/sys/class/hwmon/%s/fan%d_input", e->d_name, i);
-                    if (read_int_file(fp) > 0) fans++;
+                DUMP("%s: %s\n", e->d_name, nm);
+                const char *links[] = {"device/driver", "device/driver/module", "device"};
+                for (size_t j = 0; j < sizeof(links)/sizeof(links[0]); j++) {
+                    snprintf(p, sizeof(p), "%s/%s", dir, links[j]);
+                    ssize_t n = readlink(p, link, sizeof(link)-1);
+                    if (n >= 0) {
+                        link[n] = '\0';
+                        DUMP("  %s: %s\n", links[j], link);
+                    }
                 }
-                DUMP("%-8s %-24s fan_inputs=%d\n", e->d_name, nm, fans);
+                DIR *attrs = opendir(dir);
+                if (!attrs) { DUMP("  (attributes unavailable)\n"); continue; }
+                struct dirent *a;
+                int found = 0;
+                while ((a = readdir(attrs))) {
+                    const char *name = a->d_name;
+                    const char *suffix;
+                    bool fan = strncmp(name, "fan", 3) == 0;
+                    bool pwm = strncmp(name, "pwm", 3) == 0;
+                    if (!fan && !pwm) continue;
+                    suffix = name + 3;
+                    if (!isdigit((unsigned char)*suffix)) continue;
+                    while (isdigit((unsigned char)*suffix)) suffix++;
+                    if (fan && strcmp(suffix, "_input") && strcmp(suffix, "_label") &&
+                        strcmp(suffix, "_alarm") && strcmp(suffix, "_fault") &&
+                        strcmp(suffix, "_min") && strcmp(suffix, "_max")) continue;
+                    if (pwm && *suffix && strcmp(suffix, "_enable") &&
+                        strcmp(suffix, "_mode") && strcmp(suffix, "_freq")) continue;
+                    snprintf(p, sizeof(p), "%s/%s", dir, name);
+                    char val[128];
+                    if (read_file_string(p, val, sizeof(val)))
+                        DUMP("  %s=%s\n", name, val);
+                    else DUMP("  %s=(unreadable)\n", name);
+                    found++;
+                }
+                closedir(attrs);
+                if (!found) DUMP("  (no fan/PWM attributes)\n");
             }
             closedir(hw);
+        }
+    }
+    DUMP("\n=== Monitoring modules (present in sysfs) ===\n");
+    {
+        const char *mods[] = {"it87", "nct6775", "nct6775_core", "nct6683",
+            "nct6687", "w83627ehf", "f71882fg", "k10temp", "zenpower",
+            "ryzen_smu", "aod_voltages", "gigabyte_wmi", "asus_wmi",
+            "asus_ec_sensors", "asus_wmi_sensors", "spd5118", "tuxbench"};
+        for (size_t i = 0; i < sizeof(mods)/sizeof(mods[0]); i++) {
+            char p[128];
+            snprintf(p, sizeof(p), "/sys/module/%s", mods[i]);
+            if (access(p, F_OK) == 0) DUMP("%s\n", mods[i]);
         }
     }
 

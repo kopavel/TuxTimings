@@ -2450,19 +2450,16 @@ static GtkWidget *build_diagnostic_panel(GtkWidget **out_scroll, GtkTextBuffer *
     return panel;
 }
 
-static void on_debug_dump(GtkButton *btn, gpointer user_data)
+static void show_report(GtkWidget *parent, gboolean decoded, unsigned sections)
 {
-    (void)btn;
-    GtkWidget *parent = GTK_WIDGET(user_data);
-
-    char *text = backend_read_debug_dump();
+    char *text = decoded ? backend_read_system_report(sections) : backend_read_debug_dump();
     if (!text) {
         text = strdup("(failed to read debug data)");
         if (!text) return;
     }
 
     GtkWidget *win = gtk_window_new();
-    gtk_window_set_title(GTK_WINDOW(win), "Debug Dump");
+    gtk_window_set_title(GTK_WINDOW(win), decoded ? "System Report" : "Debug Dump");
     gtk_window_set_default_size(GTK_WINDOW(win), 700, 600);
     gtk_window_set_transient_for(GTK_WINDOW(win), GTK_WINDOW(gtk_widget_get_root(parent)));
     gtk_window_set_modal(GTK_WINDOW(win), FALSE);
@@ -2480,7 +2477,35 @@ static void on_debug_action(GSimpleAction *action, GVariant *parameter, gpointer
 {
     (void)action;
     (void)parameter;
-    on_debug_dump(NULL, data);
+    show_report(GTK_WIDGET(data), FALSE, 0);
+}
+
+static void on_report_option_changed(GSimpleAction *action, GVariant *state, gpointer data)
+{
+    (void)data;
+    g_simple_action_set_state(action, state);
+    if (!report_config_save(g_action_get_name(G_ACTION(action)), g_variant_get_boolean(state)))
+        g_warning("TuxTimings: could not save System Report preferences");
+}
+
+static void on_report_action(GSimpleAction *action, GVariant *parameter, gpointer data)
+{
+    (void)action;
+    (void)parameter;
+    GtkWidget *window = GTK_WIDGET(data);
+    static const struct { const char *name; unsigned bit; } options[] = {
+        {"report-system", REPORT_SYSTEM}, {"report-dram", REPORT_DRAM},
+        {"report-spd", REPORT_SPD}, {"report-pbo", REPORT_PBO},
+        {"report-voltages", REPORT_VOLTAGES}, {"report-live", REPORT_LIVE}
+    };
+    unsigned sections = 0;
+    for (size_t i = 0; i < G_N_ELEMENTS(options); i++) {
+        GAction *a = g_action_map_lookup_action(G_ACTION_MAP(window), options[i].name);
+        GVariant *state = g_action_get_state(a);
+        if (g_variant_get_boolean(state)) sections |= options[i].bit;
+        g_variant_unref(state);
+    }
+    show_report(window, TRUE, sections);
 }
 
 static void on_profiler_action(GSimpleAction *action, GVariant *parameter, gpointer data)
@@ -2495,12 +2520,25 @@ static GtkWidget *build_app_menu(GtkWidget *window)
         { .name = "theme", .parameter_type = "s", .state = "'system'",
           .change_state = on_theme_changed },
         { .name = "debug", .activate = on_debug_action },
+        { .name = "report", .activate = on_report_action },
+        { .name = "report-system", .state = "true", .change_state = on_report_option_changed },
+        { .name = "report-dram", .state = "true", .change_state = on_report_option_changed },
+        { .name = "report-spd", .state = "true", .change_state = on_report_option_changed },
+        { .name = "report-pbo", .state = "true", .change_state = on_report_option_changed },
+        { .name = "report-voltages", .state = "true", .change_state = on_report_option_changed },
+        { .name = "report-live", .state = "false", .change_state = on_report_option_changed },
         { .name = "profiler", .activate = on_profiler_action },
         { .name = "developer", .state = "false",
           .change_state = on_developer_toggled },
     };
     g_action_map_add_action_entries(G_ACTION_MAP(window), entries,
                                     G_N_ELEMENTS(entries), window);
+    for (size_t i = 0; i < G_N_ELEMENTS(entries); i++) {
+        if (!g_str_has_prefix(entries[i].name, "report-")) continue;
+        GAction *option = g_action_map_lookup_action(G_ACTION_MAP(window), entries[i].name);
+        g_simple_action_set_state(G_SIMPLE_ACTION(option),
+            g_variant_new_boolean(report_config_load(entries[i].name)));
+    }
     GAction *theme_action = g_action_map_lookup_action(G_ACTION_MAP(window), "theme");
     g_simple_action_set_state(G_SIMPLE_ACTION(theme_action),
                               g_variant_new_string(selected_theme));
@@ -2510,15 +2548,30 @@ static GtkWidget *build_app_menu(GtkWidget *window)
 
     GMenu *menu = g_menu_new();
     GMenu *appearance = g_menu_new();
-    g_menu_append(appearance, "System", "win.theme::system");
-    g_menu_append(appearance, "Light", "win.theme::light");
-    g_menu_append(appearance, "Dark", "win.theme::dark");
-    g_menu_append(appearance, "TuxTimings (Original)", "win.theme::original");
-    g_menu_append(appearance, "TuxTimings Green", "win.theme::green");
+    GMenuItem *theme_item = g_menu_item_new(NULL, NULL);
+    g_menu_item_set_attribute(theme_item, "custom", "s", "theme-options");
+    g_menu_append_item(appearance, theme_item);
+    g_object_unref(theme_item);
     g_menu_append_submenu(menu, "Appearance", G_MENU_MODEL(appearance));
     g_object_unref(appearance);
 
     GMenu *diagnostics = g_menu_new();
+    GMenu *report = g_menu_new();
+    GMenu *report_options = g_menu_new();
+    /* A custom widget inside the native submenu avoids the automatic
+     * popdown performed by GtkPopoverMenu on ordinary action rows. */
+    GMenuItem *options_item = g_menu_item_new(NULL, NULL);
+    g_menu_item_set_attribute(options_item, "custom", "s", "report-options");
+    g_menu_append_item(report_options, options_item);
+    g_object_unref(options_item);
+    g_menu_append_section(report, NULL, G_MENU_MODEL(report_options));
+    g_object_unref(report_options);
+    GMenu *generate = g_menu_new();
+    g_menu_append(generate, "Generate Report", "win.report");
+    g_menu_append_section(report, NULL, G_MENU_MODEL(generate));
+    g_object_unref(generate);
+    g_menu_append_submenu(diagnostics, "System Report", G_MENU_MODEL(report));
+    g_object_unref(report);
     g_menu_append(diagnostics, "Debug Info", "win.debug");
     g_menu_append(diagnostics, "PM Profiler", "win.profiler");
     g_menu_append(diagnostics, "Developer Mode", "win.developer");
@@ -2531,6 +2584,53 @@ static GtkWidget *build_app_menu(GtkWidget *window)
     gtk_widget_add_css_class(button, "app-menu-button");
     GtkPopover *popover = gtk_menu_button_get_popover(GTK_MENU_BUTTON(button));
     if (popover) gtk_widget_add_css_class(GTK_WIDGET(popover), "app-menu-popup");
+    if (GTK_IS_POPOVER_MENU(popover)) {
+        static const struct { const char *label; const char *target; } themes[] = {
+            {"System", "system"}, {"Light", "light"}, {"Dark", "dark"},
+            {"TuxTimings (Original)", "original"}, {"TuxTimings Green", "green"}
+        };
+        GtkWidget *theme_checks = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+        gtk_widget_set_margin_start(theme_checks, 8);
+        gtk_widget_set_margin_end(theme_checks, 8);
+        GtkCheckButton *first_theme = NULL;
+        for (size_t i = 0; i < G_N_ELEMENTS(themes); i++) {
+            GtkWidget *check = gtk_check_button_new_with_label(themes[i].label);
+            if (first_theme)
+                gtk_check_button_set_group(GTK_CHECK_BUTTON(check), first_theme);
+            else
+                first_theme = GTK_CHECK_BUTTON(check);
+            gtk_actionable_set_action_target_value(GTK_ACTIONABLE(check),
+                                                   g_variant_new_string(themes[i].target));
+            gtk_actionable_set_action_name(GTK_ACTIONABLE(check), "win.theme");
+            gtk_box_append(GTK_BOX(theme_checks), check);
+        }
+        if (!gtk_popover_menu_add_child(GTK_POPOVER_MENU(popover), theme_checks, "theme-options")) {
+            g_warning("Could not install Appearance menu options");
+            g_object_ref_sink(theme_checks);
+            g_object_unref(theme_checks);
+        }
+        static const struct { const char *label; const char *action; } options[] = {
+            {"System Configuration", "win.report-system"},
+            {"DRAM Timings & Electrical", "win.report-dram"},
+            {"SPD Modules & Profiles", "win.report-spd"},
+            {"CPU / PBO", "win.report-pbo"},
+            {"Operating Voltages", "win.report-voltages"},
+            {"Live Telemetry", "win.report-live"}
+        };
+        GtkWidget *checks = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+        gtk_widget_set_margin_start(checks, 8);
+        gtk_widget_set_margin_end(checks, 8);
+        for (size_t i = 0; i < G_N_ELEMENTS(options); i++) {
+            GtkWidget *check = gtk_check_button_new_with_label(options[i].label);
+            gtk_actionable_set_action_name(GTK_ACTIONABLE(check), options[i].action);
+            gtk_box_append(GTK_BOX(checks), check);
+        }
+        if (!gtk_popover_menu_add_child(GTK_POPOVER_MENU(popover), checks, "report-options")) {
+            g_warning("Could not install System Report menu options");
+            g_object_ref_sink(checks);
+            g_object_unref(checks);
+        }
+    }
     gtk_widget_set_tooltip_text(button, "Application menu");
     g_object_unref(menu);
     return button;

@@ -18,6 +18,16 @@ void backend_cleanup(void);
 /* Returns a malloc'd string with a raw PM table + AOD sysfs debug dump.
  * Caller must free(). Returns NULL on failure. */
 char *backend_read_debug_dump(void);
+/* Decoded, human-readable report; caller frees. */
+typedef enum {
+    REPORT_SYSTEM = 1u << 0,
+    REPORT_DRAM = 1u << 1,
+    REPORT_SPD = 1u << 2,
+    REPORT_PBO = 1u << 3,
+    REPORT_VOLTAGES = 1u << 4,
+    REPORT_LIVE = 1u << 5
+} report_section_t;
+char *backend_read_system_report(unsigned sections);
 
 /* Live decoded PM table, including unverified fields; caller frees. */
 char *backend_read_pm_debug(void);

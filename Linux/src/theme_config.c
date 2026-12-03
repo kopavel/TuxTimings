@@ -12,7 +12,21 @@
 #define READ_ARG  "--tuxtimings-config-read"
 #define WRITE_ARG "--tuxtimings-config-write"
 
-typedef enum { CONFIG_THEME, CONFIG_DEVELOPER } config_field_t;
+typedef enum {
+    CONFIG_THEME, CONFIG_DEVELOPER, CONFIG_REPORT_SYSTEM, CONFIG_REPORT_DRAM,
+    CONFIG_REPORT_SPD, CONFIG_REPORT_PBO, CONFIG_REPORT_VOLTAGES, CONFIG_REPORT_LIVE,
+    CONFIG_COUNT
+} config_field_t;
+
+static const char *const field_names[CONFIG_COUNT] = {
+    "theme", "developer", "report-system", "report-dram", "report-spd",
+    "report-pbo", "report-voltages", "report-live"
+};
+
+static const char *report_key(config_field_t field)
+{
+    return field_names[field] + sizeof("report-") - 1;
+}
 
 static const char *valid_theme(const char *theme)
 {
@@ -30,7 +44,8 @@ static gchar *config_path(void)
 
 static const char *default_value(config_field_t field)
 {
-    return field == CONFIG_THEME ? "system" : "false";
+    if (field == CONFIG_THEME) return "system";
+    return field >= CONFIG_REPORT_SYSTEM && field < CONFIG_REPORT_LIVE ? "true" : "false";
 }
 
 static const char *valid_value(config_field_t field, const char *value)
@@ -52,8 +67,13 @@ static const char *read_config(config_field_t field)
             const char *theme = valid_theme(value);
             if (theme) result = theme;
             g_free(value);
-        } else if (g_key_file_get_boolean(key, "Developer", "enabled", NULL)) {
-            result = "true";
+        } else {
+            GError *error = NULL;
+            gboolean enabled = g_key_file_get_boolean(key,
+                field == CONFIG_DEVELOPER ? "Developer" : "SystemReport",
+                field == CONFIG_DEVELOPER ? "enabled" : report_key(field), &error);
+            if (!error) result = enabled ? "true" : "false";
+            g_clear_error(&error);
         }
     }
     g_key_file_unref(key);
@@ -69,13 +89,15 @@ static gboolean write_config(config_field_t field, const char *value)
     GKeyFile *key = g_key_file_new();
     gboolean ok = FALSE;
     if (g_mkdir_with_parents(dir, 0700) == 0) {
-        /* Updating either preference preserves the other settings. */
+        /* Updating one preference preserves the other settings. */
         g_key_file_load_from_file(key, path, G_KEY_FILE_KEEP_COMMENTS, NULL);
         if (field == CONFIG_THEME)
             g_key_file_set_string(key, "Appearance", "theme", value);
         else
-            g_key_file_set_boolean(key, "Developer", "enabled",
-                                   g_str_equal(value, "true"));
+            g_key_file_set_boolean(key,
+                field == CONFIG_DEVELOPER ? "Developer" : "SystemReport",
+                field == CONFIG_DEVELOPER ? "enabled" : report_key(field),
+                g_str_equal(value, "true"));
         ok = g_key_file_save_to_file(key, path, NULL);
     }
     g_key_file_unref(key);
@@ -90,13 +112,13 @@ int theme_config_helper(int argc, char **argv)
     gboolean read = g_str_equal(argv[1], READ_ARG);
     gboolean write = g_str_equal(argv[1], WRITE_ARG);
     if (!read && !write) return -1;
-    /* Only allow the two known preferences, with unprivileged file I/O. */
+    /* Only allow known preferences, with unprivileged file I/O. */
     if (geteuid() == 0 || getuid() == 0) return 1;
     if ((read && argc != 3) || (write && argc != 4)) return 1;
-    config_field_t field;
-    if (g_str_equal(argv[2], "theme")) field = CONFIG_THEME;
-    else if (g_str_equal(argv[2], "developer")) field = CONFIG_DEVELOPER;
-    else return 1;
+    config_field_t field = CONFIG_COUNT;
+    for (int i = 0; i < CONFIG_COUNT; i++)
+        if (g_str_equal(argv[2], field_names[i])) { field = (config_field_t)i; break; }
+    if (field == CONFIG_COUNT) return 1;
     if (read) {
         puts(read_config(field));
         return 0;
@@ -140,7 +162,7 @@ static gboolean run_user_helper(config_field_t field, const char *value, gchar *
         xdg = g_strdup_printf("XDG_CONFIG_HOME=%s", config);
     gchar *env[] = {home, xdg, NULL};
     gchar *args[] = {"/proc/self/exe", (gchar *)(value ? WRITE_ARG : READ_ARG),
-                     (gchar *)(field == CONFIG_THEME ? "theme" : "developer"),
+                     (gchar *)field_names[field],
                      (gchar *)value, NULL};
     gint status = 0;
     gboolean ok = g_spawn_sync(NULL, args, env, G_SPAWN_STDERR_TO_DEV_NULL,
@@ -189,4 +211,23 @@ gboolean developer_config_load(void)
 gboolean developer_config_save(gboolean enabled)
 {
     return save_value(CONFIG_DEVELOPER, enabled ? "true" : "false");
+}
+
+static config_field_t report_field(const char *action)
+{
+    for (int i = CONFIG_REPORT_SYSTEM; i < CONFIG_COUNT; i++)
+        if (g_strcmp0(action, field_names[i]) == 0) return (config_field_t)i;
+    return CONFIG_COUNT;
+}
+
+gboolean report_config_load(const char *action)
+{
+    config_field_t field = report_field(action);
+    return field != CONFIG_COUNT && g_str_equal(load_value(field), "true");
+}
+
+gboolean report_config_save(const char *action, gboolean enabled)
+{
+    config_field_t field = report_field(action);
+    return field != CONFIG_COUNT && save_value(field, enabled ? "true" : "false");
 }

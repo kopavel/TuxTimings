@@ -1674,11 +1674,11 @@ void backend_cleanup(void)
 
 /* One-line "%s: %u" for a decoded timing (used by the channel dump). */
 #define DT(lbl, val) \
-    do { off += (size_t)snprintf(buf + off, cap - off, "  %-18s %u\n", lbl, (unsigned)(val)); } while (0)
+    do { struct pm_dump_ctx ctx = { buf, cap, &off }; pm_dump_emit(&ctx, "  %-18s %u\n", lbl, (unsigned)(val)); } while (0)
 #define DTS(lbl, s) \
-    do { off += (size_t)snprintf(buf + off, cap - off, "  %-18s %s\n", lbl, (s)); } while (0)
+    do { struct pm_dump_ctx ctx = { buf, cap, &off }; pm_dump_emit(&ctx, "  %-18s %s\n", lbl, (s)); } while (0)
 #define DTF(lbl, fmt, ...) \
-    do { off += (size_t)snprintf(buf + off, cap - off, "  %-18s " fmt "\n", lbl, ##__VA_ARGS__); } while (0)
+    do { struct pm_dump_ctx ctx = { buf, cap, &off }; pm_dump_emit(&ctx, "  %-18s " fmt "\n", lbl, ##__VA_ARGS__); } while (0)
 
 static const char *YN(bool v) { return v ? "Enabled" : "Disabled"; }
 static const char *rank_str(int r) { return r == 2 ? "DR" : r == 1 ? "SR" : "N/A"; }
@@ -1844,14 +1844,15 @@ static void dump_channel_raw(char *buf, size_t cap, size_t *offp,
     for (size_t i = 0; i < sizeof(tbl) / sizeof(tbl[0]); i++) {
         uint32_t v;
         memcpy(&v, (const uint8_t *)raw + tbl[i].off, sizeof(v));
-        off += (size_t)snprintf(buf + off, cap - off, "  0x%05X (smn 0x%06X) %-19s 0x%08X\n",
+        struct pm_dump_ctx ctx = { buf, cap, &off };
+        pm_dump_emit(&ctx, "  0x%05X (smn 0x%06X) %-19s 0x%08X\n",
                                 tbl[i].reg, base | tbl[i].reg, tbl[i].name, v);
         if (off + 256 >= cap) break;
     }
     *offp = off;
 }
 
-static void dump_electrical(char *buf, size_t cap, size_t *offp, const aod_mem_info_t *a)
+static void dump_electrical(char *buf, size_t cap, size_t *offp, const aod_mem_info_t *a, bool decoded)
 {
     size_t off = *offp;
     DTS("AOD layout", a->layout);
@@ -1863,11 +1864,11 @@ static void dump_electrical(char *buf, size_t cap, size_t *offp, const aod_mem_i
     }
     char tmp[48];
 #define EL(lbl, has, raw, fn) \
-    do { if (has) { DTS(lbl, fn(raw)); DTF(lbl " raw", "0x%X", (unsigned)(raw)); } \
+    do { if (has) { if (decoded) { DTS(lbl, fn(raw)); } else { DTF(lbl " raw", "0x%X", (unsigned)(raw)); } } \
          else DTS(lbl, "N/A"); } while (0)
 #define ELR(lbl, has, raw) \
-    do { if (has) { rtt_decode((raw), tmp, sizeof(tmp)); DTS(lbl, tmp); \
-                    DTF(lbl " raw", "0x%X", (unsigned)(raw)); } \
+    do { if (has) { if (decoded) { rtt_decode((raw), tmp, sizeof(tmp)); DTS(lbl, tmp); } \
+                    else { DTF(lbl " raw", "0x%X", (unsigned)(raw)); } } \
          else DTS(lbl, "N/A"); } while (0)
     EL("ProcODT",         a->has_proc_odt,     a->proc_odt_raw,     proc_odt_decode);
     EL("ProcODT PullUp",  a->has_proc_odt_pu,  a->proc_odt_pu_raw,  proc_odt_decode);
@@ -1891,7 +1892,7 @@ static void dump_electrical(char *buf, size_t cap, size_t *offp, const aod_mem_i
     *offp = off;
 }
 
-char *backend_read_debug_dump(void)
+static char *backend_build_report(bool decoded)
 {
     /* Allocate a large enough buffer (PM table can be ~2000 entries * ~20 chars) */
     size_t cap = 256 * 1024;
@@ -1903,7 +1904,7 @@ char *backend_read_debug_dump(void)
     do { struct pm_dump_ctx ctx = { buf, cap, &off }; pm_dump_emit(&ctx, fmt, ##__VA_ARGS__); } while (0)
 
     /* ── SMU sysfs values ─────────────────────────────────────────── */
-    DUMP("TuxTimings Build: %s\n\n", APP_VERSION);
+    DUMP("TuxTimings %s\nBuild: %s\n\n", decoded ? "System Report" : "Debug Dump", APP_VERSION);
     DUMP("Board: %s\nBIOS: %s (%s)\nAGESA: %s\n\n",
          s_board_product, s_bios_version, s_bios_date, s_agesa_version);
     DUMP("=== SMU Info ===\n");
@@ -1920,6 +1921,7 @@ char *backend_read_debug_dump(void)
     }
 
     /* ── AOD scan ─────────────────────────────────────────────────── */
+    if (!decoded) {
     if (file_exists("/sys/kernel/aod_voltages/scan")) {
         DUMP("\n--- AOD scan (/sys/kernel/aod_voltages/scan) ---\n");
         FILE *sf = fopen("/sys/kernel/aod_voltages/scan", "r");
@@ -1940,42 +1942,34 @@ char *backend_read_debug_dump(void)
         DUMP("\n--- AOD scan: unavailable (aod_voltages module not loaded) ---\n");
     }
 
-    /* ── PM table: decoded telemetry (registry-driven) ────────────── */
-    {
-        struct pm_dump_ctx dctx = { buf, cap, &off };
-        float *t = NULL;
-        int count = 0;
-        uint32_t pm_ver = read_smu_uint32("pm_table_version");
-        if (read_pm_table_raw(&t, &count)) {
-            pm_debug_emit(pm_dump_emit, &dctx, pm_ver, t, count, s_physical_cores);
-            free(t);
-        } else {
-            pm_debug_emit(pm_dump_emit, &dctx, pm_ver, NULL, 0, s_physical_cores);
-        }
     }
-
-    /* ── PM table raw floats ──────────────────────────────────────── */
-    DUMP("\n=== PM Table Raw Entries ===\n");
-    {
-        float *t = NULL;
-        int count = 0;
-        if (read_pm_table_raw(&t, &count)) {
-            DUMP("Total entries: %d\n\n", count);
-            DUMP("%-8s  %-14s\n", "Index", "Value");
-            DUMP("%-8s  %-14s\n", "-----", "-----");
+    /* One PM snapshot for report and electrical clock hint. */
+    float *t = NULL;
+    int count = 0;
+    uint32_t pm_ver = read_smu_uint32("pm_table_version");
+    smu_metrics_t metrics = {0};
+    read_pm_table_raw(&t, &count);
+    if (t) pm_table_read(pm_ver, t, count, s_physical_cores, &metrics);
+    if (decoded) {
+        struct pm_dump_ctx ctx = { buf, cap, &off };
+        pm_report_emit(pm_dump_emit, &ctx, pm_ver, t, count, s_physical_cores);
+    } else {
+        DUMP("\n=== PM Table Raw Entries ===\n");
+        if (t) {
+            DUMP("Total entries: %d\nIndex  Offset  Raw hex     Float32\n", count);
             for (int i = 0; i < count; i++) {
-                DUMP("[%4d]    %14.6f\n", i, (double)t[i]);
-                /* Resize guard — leave 4KB headroom */
-                if (off + 4096 >= cap) {
-                    DUMP("\n... (truncated at entry %d, buffer full)\n", i);
+                uint32_t bits;
+                memcpy(&bits, &t[i], sizeof(bits));
+                DUMP("%5d  0x%04X  %08X  %.9g\n", i, (unsigned)i * 4u,
+                     bits, (double)t[i]);
+                if (off + 8192 >= cap) {
+                    DUMP("(PM table truncated at %d)\n", i);
                     break;
                 }
             }
-            free(t);
-        } else {
-            DUMP("(PM table unavailable)\n");
-        }
+        } else DUMP("(PM table unavailable)\n");
     }
+    free(t);
 
     /* ── DRAM: UMC topology, per-channel decode, raw registers ──── */
     DUMP("\n=== DRAM / UMC ===\n");
@@ -2002,14 +1996,19 @@ char *backend_read_debug_dump(void)
             DUMP("UMC instances probed: %d (SMN offsets 0x000000, 0x100000, ...)\n\n", chan_count);
             for (int i = 0; i < chan_count; i++) {
                 DUMP("--- %s ---\n", chans[i].label);
-                dump_channel(buf, cap, &off, &chans[i], &chans[i].raw);
-                if (chans[i].present) {
+                if (decoded) dump_channel(buf, cap, &off, &chans[i], &chans[i].raw);
+                else {
+                    DUMP("SMN offset: 0x%08X; present: %d; read failures: %d\n",
+                         chans[i].smn_offset, (int)chans[i].present, chans[i].read_failures);
+                }
+                if (!decoded && chans[i].present) {
                     DUMP("\n  Raw registers:\n");
                     dump_channel_raw(buf, cap, &off, chans[i].smn_offset, &chans[i].raw);
                 }
                 DUMP("\n");
                 if (off + 8192 >= cap) break;
             }
+            if (!decoded) {
             DUMP("SMBIOS modules (raw inputs -> resolved slot names):\n");
             {
                 static memory_module_t mods_copy[MAX_MODULES];
@@ -2025,26 +2024,24 @@ char *backend_read_debug_dump(void)
                          mods_copy[i].slot_label, (int)mods_copy[i].channel_idx);
             }
             DUMP("\n");
+            }
         }
 
         static aod_mem_info_t aod;
-        read_aod_electrical(codename_idx, 3000 /* MCLK hint fallback */, &aod);
-        /* Retry with the PM-table MCLK when it is available */
-        {
-            float *t = NULL; int c = 0;
-            uint32_t pm_ver = read_smu_uint32("pm_table_version");
-            smu_metrics_t m; memset(&m, 0, sizeof(m));
-            if (read_pm_table_raw(&t, &c)) {
-                pm_table_read(pm_ver, t, c, -1, &m);
-                free(t);
-            }
-            if (m.mclk_mhz > 0)
-                read_aod_electrical(codename_idx, (uint32_t)m.mclk_mhz, &aod);
-        }
+        read_aod_electrical(codename_idx, metrics.mclk_mhz > 0 ?
+                            (uint32_t)metrics.mclk_mhz : 3000u, &aod);
         DUMP("=== Electrical (AOD) ===\n");
-        dump_electrical(buf, cap, &off, &aod);
+        dump_electrical(buf, cap, &off, &aod, decoded);
     }
 
+    if (decoded) {
+        fan_reading_t fans[MAX_FANS];
+        int n = 0;
+        read_fans(fans, &n);
+        DUMP("\n=== Fans ===\n");
+        for (int i = 0; i < n; i++) DUMP("%s: %d RPM\n", fans[i].label, fans[i].rpm);
+        if (!n) DUMP("No active fan readings\n");
+    } else {
     /* Read-only hwmon inventory, including stopped fans and PWM modes. */
     DUMP("\n=== hwmon devices ===\n");
     {
@@ -2113,6 +2110,259 @@ char *backend_read_debug_dump(void)
         }
     }
 
+    }
 #undef DUMP
+    return buf;
+}
+
+char *backend_read_debug_dump(void) { return backend_build_report(false); }
+/* User-facing report uses the same resolved metrics as the main UI. */
+static void report_number(char *out, size_t size, bool valid, float v, int digits)
+{
+    if (valid && isfinite(v)) snprintf(out, size, "%.*f", digits, (double)v);
+    else snprintf(out, size, "-");
+}
+
+static void report_spd_profile(struct pm_dump_ctx *ctx, const char *kind,
+                               int index, const spd_profile_t *p)
+{
+    if (!p->present) return;
+    pm_dump_emit(ctx, "  %s %d%s%s: %u MT/s", kind, index,
+                 p->has_name ? " " : "", p->has_name ? p->name : "",
+                 p->data_rate_mt_s);
+    if (p->has_cl && p->tck_ps)
+        pm_dump_emit(ctx, " CL%u-%u-%u-%u", p->cl,
+                     spd_cycles_round(p->trcd_ps, p->tck_ps),
+                     spd_cycles_round(p->trp_ps, p->tck_ps),
+                     spd_cycles_round(p->tras_ps, p->tck_ps));
+    if (p->vdd_mv) pm_dump_emit(ctx, " VDD %.3f V", p->vdd_mv / 1000.0);
+    if (p->vddq_mv) pm_dump_emit(ctx, " VDDQ %.3f V", p->vddq_mv / 1000.0);
+    pm_dump_emit(ctx, "\n");
+}
+
+char *backend_read_system_report(unsigned sections)
+{
+    const size_t cap = 256 * 1024;
+    char *buf = calloc(1, cap);
+    system_summary_t *summary = calloc(1, sizeof(*summary));
+    if (!buf || !summary) { free(buf); free(summary); return NULL; }
+    backend_read_summary(summary);
+    const system_summary_t *s = summary;
+    const smu_metrics_t *m = &s->metrics;
+    size_t off = 0;
+    struct pm_dump_ctx ctx = { buf, cap, &off };
+#define REPORT(...) pm_dump_emit(&ctx, __VA_ARGS__)
+#define VALUE(label, valid, v, unit) do { \
+    if ((valid) && isfinite(v)) REPORT("  %-22s %.4g %s\n", label, (double)(v), unit); \
+} while (0)
+    REPORT("TuxTimings System Report — %s\n\n", APP_VERSION);
+    if (sections & REPORT_SYSTEM) {
+    REPORT("=== System ===\nCPU: %s (%s)\nBoard: %s\nBIOS: %s (%s)\n",
+           s->cpu.processor_name, s->cpu.codename, s->board.motherboard,
+           s->board.bios_version, s->board.bios_date);
+    if (s->board.agesa_version[0]) REPORT("AGESA: %s\n", s->board.agesa_version);
+    if (s->cpu.smu_version[0]) REPORT("SMU: %s\n", s->cpu.smu_version);
+    }
+    if (sections & REPORT_DRAM) {
+    REPORT("\n=== Memory ===\nCapacity: %s\n", s->memory.total_capacity);
+    VALUE("Memory speed", s->memory.frequency > 0, s->memory.frequency, "MT/s");
+    VALUE("MCLK", m->mclk_mhz > 0, m->mclk_mhz, "MHz");
+    VALUE("UCLK", m->uclk_mhz > 0, m->uclk_mhz, "MHz");
+    VALUE("FCLK", m->fclk_mhz > 0, m->fclk_mhz, "MHz");
+    VALUE("BCLK", m->bclk_mhz > 0, m->bclk_mhz, "MHz");
+    for (int i = 0; i < s->module_count; i++) {
+        const memory_module_t *d = &s->modules[i];
+        REPORT("  %s: %s %s %s (%s)\n", d->slot_label, d->capacity_display,
+               d->manufacturer, d->part_number, d->rank == RANK_DR ? "DR" :
+               d->rank == RANK_QR ? "QR" : "SR");
+    }
+    }
+    if (sections & REPORT_DRAM) {
+    REPORT("\n=== DRAM Timings ===\n");
+    /* Compare the rendered timing/configuration fields, not struct padding,
+     * channel identity, topology, or raw register bits. */
+    char *timings[MAX_UMC_CHANNELS] = {0};
+    for (int i = 0; i < s->channel_count; i++) {
+        const dram_channel_t *d = &s->channels[i];
+        if (!d->present) continue;
+        timings[i] = calloc(1, 16384);
+        if (!timings[i]) continue;
+        size_t pos = 0;
+        dump_channel(timings[i], 16384, &pos, d, &d->raw);
+        char *first = strstr(timings[i], "  Ratio (MEMCLK)");
+        if (first) memmove(timings[i], first, strlen(first) + 1);
+    }
+    bool emitted[MAX_UMC_CHANNELS] = {0};
+    for (int i = 0; i < s->channel_count; i++) {
+        if (!timings[i] || emitted[i]) continue;
+        REPORT("Channels: %s", s->channels[i].label);
+        for (int j = i + 1; j < s->channel_count; j++) {
+            if (timings[j] && !emitted[j] && !strcmp(timings[i], timings[j])) {
+                REPORT(", %s", s->channels[j].label);
+                emitted[j] = true;
+            }
+        }
+        REPORT("\n%s\n", timings[i]);
+    }
+    for (int i = 0; i < s->channel_count; i++) free(timings[i]);
+    REPORT("=== Electrical ===\n");
+    dump_electrical(buf, cap, &off, &s->aod, true);
+    }
+    if (sections & REPORT_SPD) {
+    int spd_count = backend_spd_load();
+    if (spd_count) REPORT("\n=== SPD Modules ===\n");
+    for (int i = 0; i < spd_count; i++) {
+        const backend_spd_entry_t *e = backend_spd_get(i);
+        if (!e || !e->decode_ok) continue;
+        const spd_info_t *p = &e->info;
+        REPORT("%s:\n", e->slot_label);
+        if (p->manufacturing.has) {
+            REPORT("  Module: %s %s\n", p->manufacturing.module_mfr, p->manufacturing.part_number);
+            if (p->manufacturing.dram_mfr[0]) REPORT("  DRAM manufacturer: %s\n", p->manufacturing.dram_mfr);
+        }
+        if (p->identity.has) {
+            const spd_identity_t *d = &p->identity;
+            REPORT("  %s, %u Gb dies, x%u, %u rank(s)/channel, %u channel(s)\n",
+                   d->module_type_str ? d->module_type_str : "Unknown",
+                   d->density_per_die_gb, d->io_width_bits,
+                   d->package_ranks_per_channel, d->channels_per_dimm);
+            if (d->has_capacity) REPORT("  Capacity: %.0f GiB\n", d->capacity_bytes / 1073741824.0);
+        }
+        if (p->timings.has) REPORT("  JEDEC: %u MT/s, CL %u-%u\n",
+            p->timings.base_data_rate_mt_s, p->timings.cl_min, p->timings.cl_max);
+        for (int j = 0; j < 5; j++) report_spd_profile(&ctx, "XMP", j+1, &p->xmp.profile[j]);
+        for (int j = 0; j < 2; j++) report_spd_profile(&ctx, "EXPO", j+1, &p->expo.profile[j]);
+        REPORT("\n");
+    }
+    }
+    if (sections & REPORT_PBO) {
+        REPORT("\n=== CPU / PBO ===\n");
+        const bool live = (sections & REPORT_LIVE) != 0;
+        if (live)
+            REPORT("%-12s %12s %12s %s\n", "Parameter", "Current", "Limit", "Unit");
+        else
+            REPORT("%-12s %12s %s\n", "Parameter", "Limit", "Unit");
+        const struct { const char *name, *unit; bool current_ok, limit_ok; float current, limit; } limits[] = {
+            {"PPT", "W", m->ppt_w > 0, m->has_ppt_limit, m->ppt_w, m->ppt_limit_w},
+            {"TDC", "A", m->has_tdc_current, m->has_tdc_limit, m->tdc_current_a, m->tdc_limit_a},
+            {"EDC", "A", m->has_edc_current, m->has_edc_limit, m->edc_current_a, m->edc_limit_a},
+            {"Tctl", "C", m->has_tctl, m->has_thermal_limit, m->tctl_c, m->thermal_limit_c}
+        };
+        for (size_t i = 0; i < sizeof(limits)/sizeof(limits[0]); i++) {
+            if (!(live && limits[i].current_ok) && !limits[i].limit_ok) continue;
+            char current[24], limit[24];
+            report_number(current, sizeof(current), limits[i].current_ok, limits[i].current, 2);
+            report_number(limit, sizeof(limit), limits[i].limit_ok, limits[i].limit, 2);
+            if (live)
+                REPORT("%-12s %12s %12s %s\n", limits[i].name, current, limit, limits[i].unit);
+            else
+                REPORT("%-12s %12s %s\n", i == 3 ? "Thermal" : limits[i].name, limit, limits[i].unit);
+        }
+
+        pbo_experimental_t config = {0};
+        pbo_read_experimental_current(&config, true);
+        VALUE("PBO Scalar", config.scalar_valid, config.scalar, "x");
+        if (config.fmax_valid) REPORT("  %-22s %u MHz\n", "SMU Boost Limit", config.fmax_mhz);
+
+        int co[MAX_CORES] = {0};
+        bool co_valid[MAX_CORES] = {false};
+        pbo_cppc_t cppc = {0};
+        pm_read_co_current(co, co_valid);
+        pbo_read_cppc_current(&cppc);
+        bool has_core_config = false;
+        for (int i = 0; i < MAX_CORES; i++) {
+            bool fmax_ok = i < m->core_fmax_count && m->core_fmax_ghz[i] > 0;
+            if (!co_valid[i] && !fmax_ok && !cppc.ranking_valid[i] && !cppc.highest_valid[i]) continue;
+            if (!has_core_config) {
+                REPORT("\nPer-core Configuration\n%-5s %8s %12s %8s %8s\n",
+                       "Core", "CO", "Fmax MHz", "Rank", "Perf");
+                has_core_config = true;
+            }
+            char v[4][24];
+            if (co_valid[i]) snprintf(v[0], sizeof(v[0]), co[i] > 0 ? "%+d" : "%d", co[i]);
+            else snprintf(v[0], sizeof(v[0]), "-");
+            report_number(v[1], sizeof(v[1]), fmax_ok, m->core_fmax_ghz[i]*1000, 0);
+            if (cppc.ranking_valid[i]) snprintf(v[2], sizeof(v[2]), "%d", cppc.ranking[i]);
+            else snprintf(v[2], sizeof(v[2]), "-");
+            if (cppc.highest_valid[i]) snprintf(v[3], sizeof(v[3]), "%d", cppc.highest[i]);
+            else snprintf(v[3], sizeof(v[3]), "-");
+            REPORT("C%-4d %8s %12s %8s %8s\n", i, v[0],v[1],v[2],v[3]);
+        }
+        const char *tiers[] = {"Minimum", "Low", "Medium", "High", "Maximum"};
+        bool has_curve = false;
+        for (int i = 0; i < 5; i++) {
+            if (!config.curve_valid[i]) continue;
+            if (!has_curve) {
+                REPORT("\nCurve Shaper\n%-12s %10s %10s %10s\n", "Frequency", "Low Temp", "Med Temp", "High Temp");
+                has_curve = true;
+            }
+            char curve[3][24];
+            for (int j = 0; j < 3; j++)
+                snprintf(curve[j], sizeof(curve[j]), config.curve[i][j] > 0 ? "%+d" : "%d", config.curve[i][j]);
+            REPORT("%-12s %10s %10s %10s\n", tiers[i], curve[0], curve[1], curve[2]);
+        }
+    }
+    if (sections & REPORT_VOLTAGES) {
+    REPORT("\n=== Operating Voltages ===\n");
+    VALUE("VSOC", m->vsoc > 0, m->vsoc, "V");
+    VALUE("VDDP", m->vddp > 0, m->vddp, "V");
+    VALUE("VDDG CCD", m->vddg_ccd > 0, m->vddg_ccd, "V");
+    VALUE("VDDG IOD", m->vddg_iod > 0, m->vddg_iod, "V");
+    VALUE("VDD MISC", m->vdd_misc > 0, m->vdd_misc, "V");
+    VALUE("CPU VDDIO", m->cpu_vddio > 0, m->cpu_vddio, "V");
+    VALUE("DRAM VDD", m->mem_vdd > 0, m->mem_vdd, "V");
+    VALUE("DRAM VDDQ", m->mem_vddq > 0, m->mem_vddq, "V");
+    VALUE("DRAM VPP", m->mem_vpp > 0, m->mem_vpp, "V");
+    }
+    if (sections & REPORT_LIVE) {
+    REPORT("\n=== Live CPU Telemetry ===\n");
+    VALUE("Vcore", m->vcore > 0, m->vcore, "V");
+    if (!(sections & REPORT_PBO)) {
+    VALUE("PPT", m->ppt_w > 0 || m->has_ppt_limit, m->ppt_w, "W");
+    VALUE("TDC", m->has_tdc_current, m->tdc_current_a, "A");
+    VALUE("EDC", m->has_edc_current, m->edc_current_a, "A");
+    VALUE("Tctl", m->has_tctl, m->tctl_c, "C");
+    }
+
+    VALUE("Tdie", m->has_tdie, m->tdie_c, "C");
+    VALUE("CCD1", m->has_tccd1, m->tccd1_c, "C");
+    VALUE("CCD2", m->has_tccd2, m->tccd2_c, "C");
+    VALUE("IOD hotspot", m->has_iod_hotspot, m->iod_hotspot_c, "C");
+    int cores = s_physical_cores;
+    if (cores > MAX_CORES) cores = MAX_CORES;
+    REPORT("\n=== CPU Core Telemetry ===\n");
+    REPORT("%-5s %9s %9s %9s %9s %9s %8s %8s %8s\n",
+           "Core", "MHz", "Fmax MHz", "Voltage V", "Power W", "Temp C", "C0 %", "CC1 %", "CC6 %");
+    for (int i = 0; i < cores; i++) {
+        char v[8][24];
+        report_number(v[0], sizeof(v[0]), i < m->core_clocks_count, m->core_clocks_ghz[i]*1000, 0);
+        report_number(v[1], sizeof(v[1]), i < m->core_fmax_count, m->core_fmax_ghz[i]*1000, 0);
+        report_number(v[2], sizeof(v[2]), i < m->core_voltages_count, m->core_voltages[i], 3);
+        report_number(v[3], sizeof(v[3]), i < m->core_power_count, m->core_power_w[i], 2);
+        report_number(v[4], sizeof(v[4]), i < m->core_temps_count, m->core_temps_c[i], 1);
+        report_number(v[5], sizeof(v[5]), i < m->core_res_count, m->core_c0_pct[i], 2);
+        report_number(v[6], sizeof(v[6]), i < m->core_res_count, m->core_cc1_pct[i], 2);
+        report_number(v[7], sizeof(v[7]), i < m->core_res_count, m->core_cc6_pct[i], 2);
+        REPORT("C%-4d %9s %9s %9s %9s %9s %8s %8s %8s\n", i,
+               v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7]);
+    }
+    const char *rails[] = {"VDD", "SOC", "MISC"};
+    REPORT("\n=== SVI3 ===\n%-6s %10s %10s %10s %10s\n", "Rail", "Voltage V", "Current A", "Power W", "Temp C");
+    for (int i = 0; i < 3; i++) {
+        if (!m->has_svi3_voltage[i] && !m->has_svi3_current[i] &&
+            !m->has_svi3_power[i] && !m->has_svi3_temp[i]) continue;
+        char v[4][24];
+        report_number(v[0], sizeof(v[0]), m->has_svi3_voltage[i], m->svi3_voltage[i], 3);
+        report_number(v[1], sizeof(v[1]), m->has_svi3_current[i], m->svi3_current[i], 2);
+        report_number(v[2], sizeof(v[2]), m->has_svi3_power[i], m->svi3_power[i], 2);
+        report_number(v[3], sizeof(v[3]), m->has_svi3_temp[i], m->svi3_temp[i], 1);
+        REPORT("%-6s %10s %10s %10s %10s\n", rails[i],v[0],v[1],v[2],v[3]);
+    }
+    if (s->fan_count) REPORT("\n=== Fans ===\n");
+    for (int i = 0; i < s->fan_count; i++) REPORT("  %s: %d RPM\n", s->fans[i].label, s->fans[i].rpm);
+    }
+#undef VALUE
+#undef REPORT
+    free(summary);
     return buf;
 }

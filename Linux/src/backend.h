@@ -22,6 +22,9 @@ char *backend_read_debug_dump(void);
 /* Live decoded PM table, including unverified fields; caller frees. */
 char *backend_read_pm_debug(void);
 
+/* Developer-only raw snapshot; caller frees *table. Exact PM version returned. */
+uint32_t backend_read_pm_research(float **table, int *count);
+
 /* ── SPD (JESD400-5) profile access ─────────────────────────────────────
  * Enumerates DDR5 SPD EEPROMs exposed by the kernel (spd5118/at24
  * sysfs `eeprom` files under /sys/bus/i2c/devices/), decodes each and

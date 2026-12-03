@@ -552,9 +552,21 @@ static void test_pm_raphael_7700(void)
         memcpy(t+341,b341[d],sizeof(b341[d]));
         memcpy(t+349,b349[d],sizeof(b349[d]));
         for (int j=0;j<4;j++) t[indices[j]]=rail[d][j];
+        /* Scalar fixture values from the completed 7700 profiles (rounded). */
+        t[2]=88.0f; t[3]=27.0531f; t[8]=75.0f; t[9]=2.7972f;
+        t[10]=95.0f; t[11]=46.6229f;
+        t[52]=1.1913f; t[74]=3100.0f; t[78]=3100.0f;
+        t[61]=150.0f; t[62]=11.0f; t[50]=33.0f;
+        for (int i=0;i<8;i++) t[365+i]=5.35f;
         const pm_layout_t *L = pm_table_decode(0x540104,t,426,8,&m,&refused);
         EXPECT(L != NULL && refused == 0, "7700 snapshot %d layout",d);
         if (!L) continue;
+        EXPECT(m.has_ppt_limit && m.ppt_limit_w==88.0f && fabsf(m.ppt_w-t[3])<0.001f,"7700 PPT");
+        EXPECT(m.has_tdc_limit && m.tdc_limit_a==75.0f && m.has_tdc_current,"7700 TDC");
+        EXPECT(m.has_thermal_limit && m.thermal_limit_c==95.0f && m.has_tctl && fabsf(m.tctl_c-t[11])<0.001f,"7700 temperature");
+        EXPECT(fabsf(m.vsoc-t[52])<0.001f && m.uclk_mhz==3100.0f && m.mclk_mhz==3100.0f,"7700 rails/clocks");
+        EXPECT(m.core_fmax_count==8 && fabsf(m.core_fmax_ghz[7]-5.35f)<0.001f,"7700 Fmax");
+        EXPECT(!m.has_edc_limit && !m.has_edc_current && !m.has_svi3_temp[0],"7700 candidates stay unavailable");
         EXPECT(m.core_res_count == 8,"7700 residency count %d",m.core_res_count);
         for (int i=0;i<8;i++) {
             EXPECT(fabsf(m.core_cc6_pct[i]-b349[d][i])<0.001f,"7700 snapshot %d core %d third lane",d,i);

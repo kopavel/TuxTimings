@@ -1,5 +1,7 @@
 #include "ui.h"
 #include "backend.h"
+#include "pm_layouts.h"
+#include <math.h>
 #include "bench.h"
 #include "pi_bench.h"
 #include "theme_config.h"
@@ -309,6 +311,98 @@ static GtkWidget *make_section_box(void)
 }
 
 
+/* Scalar research fields use the registry, not the normal metrics.
+ * Group them next to the corresponding live telemetry. */
+enum { RESEARCH_RAM, RESEARCH_CPU, RESEARCH_RAIL, RESEARCH_GROUPS };
+
+static int research_group(const pm_field_t *f)
+{
+    if (f->metric >= PM_M_SVI3_VDD_VID && f->metric <= PM_M_SVI3_MISC_TEMP)
+        return RESEARCH_RAIL;
+    if (f->unit == PM_U_V || f->metric == PM_M_FCLK ||
+        f->metric == PM_M_UCLK || f->metric == PM_M_MCLK)
+        return RESEARCH_RAM;
+    return RESEARCH_CPU;
+}
+
+static gboolean research_scalar(const pm_field_t *f)
+{
+    return f->count == 1 && (f->confidence == PM_CANDIDATE ||
+                             f->confidence == PM_CONFLICTED);
+}
+
+static void attach_research(app_widgets_t *w, GtkWidget *parent, int group)
+{
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    GtkWidget *grid = gtk_grid_new();
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 8);
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 2);
+    gtk_box_append(GTK_BOX(box), make_label("Unverified PM candidates", "section-title"));
+    gtk_box_append(GTK_BOX(box), grid);
+    gtk_box_append(GTK_BOX(parent), box);
+    w->research_box[group] = box;
+    w->research_grid[group] = grid;
+    gtk_widget_set_visible(box, FALSE);
+}
+
+static void refresh_scalar_research(app_widgets_t *w)
+{
+    if (!developer_enabled) {
+        for (int g = 0; g < RESEARCH_GROUPS; g++)
+            gtk_widget_set_visible(w->research_box[g], FALSE);
+        return;
+    }
+
+    float *table = NULL;
+    int count = 0;
+    uint32_t version = backend_read_pm_research(&table, &count);
+    const pm_layout_t *layout = pm_layout_lookup(version);
+    if (!layout) {
+        for (int g = 0; g < RESEARCH_GROUPS; g++)
+            gtk_widget_set_visible(w->research_box[g], FALSE);
+        free(table);
+        return;
+    }
+
+    gboolean rebuild = w->research_version != version;
+    if (rebuild) {
+        for (int g = 0; g < RESEARCH_GROUPS; g++) {
+            GtkWidget *child;
+            while ((child = gtk_widget_get_first_child(w->research_grid[g])))
+                gtk_grid_remove(GTK_GRID(w->research_grid[g]), child);
+        }
+        w->research_version = version;
+    }
+    int rows[RESEARCH_GROUPS] = {0};
+    for (size_t i = 0; i < layout->field_count; i++) {
+        const pm_field_t *f = &layout->fields[i];
+        if (!research_scalar(f)) continue;
+        int g = research_group(f), row = rows[g]++;
+        GtkWidget *grid = w->research_grid[g], *value;
+        if (rebuild) {
+            char name[128];
+            snprintf(name, sizeof(name), "%s [%u]?", pm_metric_name(f->metric), f->index);
+            grid_row(grid, row, name, &value);
+            gtk_label_set_xalign(GTK_LABEL(value), 1.0f);
+            char *tip = g_strdup_printf("PM[%u] — %s\n%s\n%s",
+                f->index, pm_confidence_name(f->confidence),
+                f->source ? f->source : "", f->conflict ? f->conflict : "");
+            gtk_widget_set_tooltip_text(value, tip);
+            g_free(tip);
+        } else {
+            value = gtk_grid_get_child_at(GTK_GRID(grid), 1, row);
+        }
+        if (table && f->index < (uint32_t)count &&
+            isfinite(table[f->index] * f->scale))
+            set_label_fmt(value, "%.4g %s (?)", (double)(table[f->index] * f->scale),
+                          pm_unit_name(f->unit));
+        else set_label_text(value, "N/A");
+    }
+    for (int g = 0; g < RESEARCH_GROUPS; g++)
+        gtk_widget_set_visible(w->research_box[g], rows[g] > 0);
+    free(table);
+}
+
 /* ── Build RAM tab ──────────────────────────────────────────────────── */
 
 static GtkWidget *build_spd_content(app_widgets_t *w);  /* fwd (SPD sub-page) */
@@ -433,6 +527,7 @@ static GtkWidget *build_ram_tab(app_widgets_t *w)
         }
         gtk_box_append(GTK_BOX(volt_box), g);
     }
+    attach_research(w, volt_box, RESEARCH_RAM);
     gtk_box_append(GTK_BOX(top), volt_box);
     gtk_box_append(GTK_BOX(vbox), top);
 
@@ -767,6 +862,7 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
             gtk_grid_attach(GTK_GRID(limits), fused, 3, row, 1, 1);
         }
         gtk_box_append(GTK_BOX(temp_box), limits);
+        attach_research(w, temp_box, RESEARCH_CPU);
 
         GtkWidget *rails_box = make_section_box();
         gtk_widget_set_vexpand(rails_box, FALSE);
@@ -792,6 +888,7 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
             gtk_widget_set_tooltip_text(w->lbl_svi3[i][2], "Native SMU rail power when available; otherwise estimated voltage × current");
         }
         gtk_box_append(GTK_BOX(rails_box), rails);
+        attach_research(w, rails_box, RESEARCH_RAIL);
         gtk_box_append(GTK_BOX(temp_box), rails_box);
 
         w->ccd_telemetry_box = make_section_box();
@@ -2301,6 +2398,7 @@ static void on_developer_toggled(GSimpleAction *action, GVariant *value, gpointe
     if (w) {
         refresh_pbo_candidates(w);
         refresh_ccd_research(w);
+        refresh_scalar_research(w);
         refresh_cpu_fused(w);
     }
     refresh_developer();
@@ -2313,6 +2411,7 @@ static gboolean on_refresh(gpointer user_data)
     app_widgets_t *w = (app_widgets_t *)user_data;
     refresh_ui(w);
     refresh_ccd_research(w);
+    refresh_scalar_research(w);
     refresh_developer();
     return G_SOURCE_CONTINUE;
 }
@@ -2750,6 +2849,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     refresh_pbo_getters(w);
     refresh_cpu_fused(w);
     refresh_ccd_research(w);
+    refresh_scalar_research(w);
     refresh_developer();
 
     /* 1-second refresh timer */

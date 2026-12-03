@@ -28,6 +28,7 @@
 #define SRC_LHa "LibreHardwareMonitor@9e2d677cef Amd17Cpu.cs"
 #define SRC_TX  "TuxTimings author (docs/PM_TABLE_INDICES.md)"
 #define SRC_LV  "live 9950X DEBUG dump (this repo)"
+#define SRC_RAP7700_DYN "Death4two/TuxTimings #6 (7700 PM Profiler, 448 samples)"
 #define SRC_RAP7700 "Death4two/TuxTimings issues #6 and #13 (7700 snapshots)"
 
 /* scalar field */
@@ -251,28 +252,67 @@ static const pm_field_t raphael_single_fields[] = {
 };
 
 static const pm_field_t raphael_540104_fields[] = {
-    RAPHAEL_GLOBALS,
+    /* Exact 426-word Raphael layout; two completed 7700 workload sweeps. */
+    F0(PM_M_FCLK, 70, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0C(PM_M_VSOC, 52, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS,
+        "measured SVI3 SoC rail; 82 is the setpoint-like value"),
+    F0(PM_M_VDDG_IOD, 259, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_VDDG_CCD, 261, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_SVI3_VDD_VID, 46, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_SVI3_VDD_VOLT, 47, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_SVI3_VDD_CURR, 48, PM_U_A, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_SVI3_SOC_VID, 51, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_SVI3_SOC_VOLT, 52, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_SVI3_SOC_CURR, 53, PM_U_A, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_SVI3_MISC_VID, 56, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_SVI3_MISC_VOLT, 57, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_PPT_LIMIT, 2, PM_U_W, 1.0f, PM_CONFIRMED, SRC_RAP7700_DYN),
+    F0(PM_M_PPT_CURRENT, 3, PM_U_W, 1.0f, PM_CONFIRMED, SRC_RAP7700_DYN),
+    F0(PM_M_TDC_LIMIT, 8, PM_U_A, 1.0f, PM_CONFIRMED, SRC_RAP7700_DYN),
+    F0(PM_M_TDC_CURRENT, 9, PM_U_A, 1.0f, PM_CONFIRMED, SRC_RAP7700_DYN),
+    F0(PM_M_THM_LIMIT, 10, PM_U_C, 1.0f, PM_CONFIRMED, SRC_RAP7700_DYN),
+    F0C(PM_M_TCTL, 11, PM_U_C, 1.0f, PM_CONFIRMED, SRC_RAP7700_DYN,
+        "hwmon Tctl correlation 0.959/0.953; mean absolute difference 1.31/1.44 C"),
+    F0C(PM_M_EDC_LIMIT, 61, PM_U_A, 1.0f, PM_CANDIDATE, SRC_RAP7700_DYN,
+        "150 A constant; plausible limit, current indices 62/63 unresolved"),
+    F0C(PM_M_EDC_CURRENT_CAND, 62, PM_U_A, 1.0f, PM_CANDIDATE, SRC_RAP7700_DYN,
+        "load-responsive; index 63 also tracks load"),
+    F0C(PM_M_EDC_CURRENT_CAND, 63, PM_U_A, 1.0f, PM_CANDIDATE, SRC_RAP7700_DYN,
+        "alternative EDC current candidate; identity unresolved"),
+    F0C(PM_M_TCTL, 270, PM_U_C, 1.0f, PM_CANDIDATE, SRC_RAP7700_DYN,
+        "temperature-like field; exact sensor identity unresolved"),
+    F0C(PM_M_SOCKET_POWER, 26, PM_U_W, 1.0f, PM_CANDIDATE, SRC_RAP7700_DYN,
+        "tracks PPT; no independent socket-power measurement"),
+    F0(PM_M_CPU_POWER, 20, PM_U_W, 1.0f, PM_CONFIRMED, SRC_RAP7700_DYN),
+    F0(PM_M_SOC_POWER, 21, PM_U_W, 1.0f, PM_CONFIRMED, SRC_RAP7700_DYN),
+    F0(PM_M_SVI3_VDD_TEMP, 50, PM_U_C, 1.0f, PM_CANDIDATE, SRC_RAP7700_DYN),
+    F0(PM_M_SVI3_SOC_TEMP, 55, PM_U_C, 1.0f, PM_CANDIDATE, SRC_RAP7700_DYN),
+    F0(PM_M_SVI3_MISC_TEMP, 60, PM_U_C, 1.0f, PM_CANDIDATE, SRC_RAP7700_DYN),
     /* Two independent public snapshots of the same 7700; exact version only. */
     F0(PM_M_SVI3_VDD_POWER, 49, PM_U_W, 1.0f, PM_CONFIRMED, SRC_RAP7700),
     F0(PM_M_SVI3_SOC_POWER, 54, PM_U_W, 1.0f, PM_CONFIRMED, SRC_RAP7700),
     F0(PM_M_SVI3_MISC_CURR, 58, PM_U_A, 1.0f, PM_CONFIRMED, SRC_RAP7700),
     F0(PM_M_SVI3_MISC_POWER, 59, PM_U_W, 1.0f, PM_CONFIRMED, SRC_RAP7700),
-    F0C(PM_M_UCLK, 78, PM_U_MHZ, 1.0f, PM_CONFLICTED, SRC_TX,
-        "ZS 0x128/74=UCLK,0x138/78=MCLK; author swapped them (1:1 UCLK=2x? "
-        "indistinguishable at 1:1 — unresolved)"),
-    F0C(PM_M_MCLK, 74, PM_U_MHZ, 1.0f, PM_CONFLICTED, SRC_TX,
-        "see UCLK conflict"),
+    F0C(PM_M_UCLK, 74, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS,
+        "published ZS order; both lanes 3100 MHz in 1:1 profiles, 2:1 untested"),
+    F0C(PM_M_MCLK, 78, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS,
+        "published ZS order; 2:1 untested"),
+    F0C(PM_M_VDDP, 268, PM_U_V, 1.0f, PM_CONFLICTED, SRC_ZS,
+        "alternative CLDO VDDP offset; 269 also plausible"),
     F0C(PM_M_VDDP, 269, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
         "ZS CLDO_VDDP=0x430/268"),
     F0(PM_M_VCORE, 271, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    FA(PM_M_CORE_POWER,   293, 8, PM_U_W,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x494)"),
-    FA(PM_M_CORE_VOLTAGE, 301, 8, PM_U_V,   1.0f, PM_SOURCE_DOCUMENTED, SRC_TX "; " SRC_ZM " (0x4B4)"),
-    FA(PM_M_CORE_TEMP,    309, 8, PM_U_C,   1.0f, PM_SOURCE_DOCUMENTED, SRC_TX "; " SRC_ZM " (0x4D4)"),
-    FA(PM_M_CORE_CLK,     317, 8, PM_U_GHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX "; " SRC_ZM " (0x4F4)"),
-    FA(PM_M_CORE_EFF_CLK, 325, 8, PM_U_GHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x514)"),
-    FA(PM_M_CORE_C0,      333, 8, PM_U_PCT, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x534)"),
-    FA(PM_M_CORE_CC1,     341, 8, PM_U_PCT, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x554)"),
-    FA(PM_M_CORE_CC6,     349, 8, PM_U_PCT, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x574)"),
+    FA(PM_M_CORE_POWER,   293, 8, PM_U_W,   1.0f, PM_CONFIRMED, SRC_ZM " (0x494)" "; " SRC_RAP7700_DYN),
+    FA(PM_M_CORE_VOLTAGE, 301, 8, PM_U_V,   1.0f, PM_CONFIRMED, SRC_TX "; " SRC_ZM " (0x4B4)" "; " SRC_RAP7700_DYN),
+    FA(PM_M_CORE_TEMP,    309, 8, PM_U_C,   1.0f, PM_CONFIRMED, SRC_TX "; " SRC_ZM " (0x4D4)" "; " SRC_RAP7700_DYN),
+    FA(PM_M_CORE_CLK,     317, 8, PM_U_GHZ, 1.0f, PM_CONFIRMED, SRC_TX "; " SRC_ZM " (0x4F4)" "; " SRC_RAP7700_DYN),
+    FA(PM_M_CORE_EFF_CLK, 325, 8, PM_U_GHZ, 1.0f, PM_CONFIRMED, SRC_ZM " (0x514)" "; " SRC_RAP7700_DYN),
+    FA(PM_M_CORE_C0,      333, 8, PM_U_PCT, 1.0f, PM_CONFIRMED, SRC_ZM " (0x534)" "; " SRC_RAP7700_DYN),
+    FA(PM_M_CORE_CC1,     341, 8, PM_U_PCT, 1.0f, PM_CONFIRMED, SRC_ZM " (0x554)" "; " SRC_RAP7700_DYN),
+    FA(PM_M_CORE_CC6,     349, 8, PM_U_PCT, 1.0f, PM_CONFIRMED, SRC_ZM " (0x574)" "; " SRC_RAP7700_DYN),
+    FAC(PM_M_CORE_BOOST_LIM, 365, 8, PM_U_GHZ, 1.0f, PM_CONFIRMED, SRC_RAP7700_DYN,
+        "5.35 GHz ceiling across both sweeps, observed clocks reach ceiling; prior snapshot 5.55 GHz"),
+
 };
 
 /* 0x540208 — ZS shifts the whole clock/rail/SVI3 zone +4 bytes vs 540004 */

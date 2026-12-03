@@ -1228,6 +1228,15 @@ void backend_read_pbo_candidates(pbo_candidates_t *out)
     free(table);
 }
 
+uint32_t backend_read_pm_research(float **table, int *count)
+{
+    uint32_t version = read_smu_uint32("pm_table_version");
+    *table = NULL;
+    *count = 0;
+    if (pm_layout_lookup(version)) read_pm_table_raw(table, count);
+    return version;
+}
+
 char *backend_read_pm_debug(void)
 {
     const size_t cap = 65536;

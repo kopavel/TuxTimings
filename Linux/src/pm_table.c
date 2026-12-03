@@ -10,7 +10,7 @@
  *  - bounds-check every scalar and array access;
  *  - NaN / ±Inf / implausible readings are never presented as valid;
  *  - CANDIDATE and CONFLICTED registry fields never reach smu_metrics_t
- *    (hence never the GUI); they exist only in the debug emission;
+ *    (hence never normal telemetry); developer diagnostics are separate;
  *  - per-core slot lists are validated against the live table (fused
  *    down-binned parts) instead of assuming slot == Linux core.
  */
@@ -272,7 +272,7 @@ const pm_layout_t *pm_table_decode(uint32_t version, const float *table, int cou
     for (size_t i = 0; i < L->field_count; i++) {
         const pm_field_t *f = &L->fields[i];
 
-        /* candidates/conflicted: never in metrics, debug table only */
+        /* candidates/conflicted: never in normal metrics */
         if (f->confidence == PM_CANDIDATE || f->confidence == PM_CONFLICTED)
             continue;
 
@@ -305,7 +305,8 @@ const pm_layout_t *pm_table_decode(uint32_t version, const float *table, int cou
         case PM_M_CORE_TEMP:    dst = out->core_temps_c;    dst_count = &out->core_temps_count; break;
         case PM_M_CORE_CLK:     dst = out->core_clocks_ghz; dst_count = &out->core_clocks_count; break;
         case PM_M_CORE_BOOST_LIM:
-            if (version != 0x00620205 || f->confidence != PM_CONFIRMED) continue;
+            if ((version != 0x00620205 && version != 0x00540104) ||
+                f->confidence != PM_CONFIRMED) continue;
             dst = out->core_fmax_ghz; dst_count = &out->core_fmax_count; break;
         case PM_M_CORE_C0:      dst = out->core_c0_pct;     dst_count = &out->core_res_count; break;
         case PM_M_CORE_CC1:     dst = out->core_cc1_pct;    dst_count = &out->core_res_count; break;

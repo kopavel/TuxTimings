@@ -1325,7 +1325,28 @@ SVI3: indices 49/54/59 equal 20/21/22 respectively in both snapshots. SoC and MI
 | 381–388 | 0.039–0.717 | 0.129–0.656 | Unknown per-core block |
 | 389–396 | 28.3–385.3 | 21.2–206.5 | Unknown per-core block |
 
-Temperature, Fmax and unknown blocks remain candidates only. UCLK/MCLK remain ambiguous (74 and 78 both 3100 MHz in both snapshots). FCLK changes from 1860 to 2000 MHz. SoC setpoint versus measured rail and VDDP 268/269 remain unresolved. Next: collect PM Profiler workload report and independent temperature/clock readings; use 2:1 memory controller configuration if available.
+At the time of these static snapshots, temperature, Fmax and unknown blocks remained candidates only. UCLK/MCLK remain ambiguous (74 and 78 both 3100 MHz in both snapshots). FCLK changes from 1860 to 2000 MHz. SoC setpoint versus measured rail and VDDP 268/269 remain unresolved. Next: collect PM Profiler workload report and independent temperature/clock readings; use 2:1 memory controller configuration if available.
+
+#### Dynamic validation: Ryzen 7 7700, PM 0x00540104
+
+Two completed v1.1.0-dev (d153949b187b) profiles, G2RSZ3 (222 samples) and QX0SZ3 (226 samples), upstream issue #6. All 19 phases completed. Tctl was sampled independently through hwmon. Exact version only.
+
+| Index | Mapping | Evidence |
+|---:|---|---|
+| 2/3 | PPT limit/current | 88 W limit; all-core median 87.994/88.000 W |
+| 8/9 | TDC limit/current | 75 A limit; all-core median 50.729/52.086 A; follows rail current 48 |
+| 10/11 | Thermal limit/Tctl | 95 C; correlation with hwmon 0.959/0.953, MAE 1.31/1.44 C |
+| 20/21/22 | VDD/SoC/MISC power | Exact equality to 49/54/59 in all 448 samples |
+| 52 | Measured SoC voltage | Published ZS SVI3 offset; 1.189–1.193 V; 82 is setpoint-like |
+| 74/78 | UCLK/MCLK | Prefer published ZS order; both 3100 MHz, 2:1 still untested |
+| 293–356 | Existing per-core blocks | All eight pinned phases identify correct C0 lane in both runs; residency sum max error 1.24 percentage points |
+| 365–372 | Configured core boost ceiling | 5.35 GHz throughout both runs, observed maximum core clock reaches ceiling; previous static snapshot 5.55 GHz |
+| 50/55/60 | Rail temperature candidates | Plausible temperature ranges, no independent VRM sensor validation |
+| 61/62/63 | EDC candidates | 61 constant 150 A; 62 and 63 both respond to load; current semantics unresolved |
+| 26 | Socket power candidate | Closely follows PPT; no independent measurement |
+| 270 | Temperature-like | Correlation 0.951/0.924 with hwmon; exact identity unresolved |
+
+CC1/CC6 retain published labels; workload evidence confirms the residency block geometry, not independent hardware C-state counters. VDDP 268/269 remains conflicted. Unverified scalar fields appear in the relevant RAM/CPU/SVI3 sections only with Developer Mode enabled, marked with (?) and their PM index. Both EDC current and VDDP alternatives are shown separately; PM[270] remains temperature-like only. They never enter normal metrics. Other layout mappings unchanged.
 
 ### `0x00540105` — Raphael Single-CCD / Dragon Range
 > ZS: same offsets as 540104

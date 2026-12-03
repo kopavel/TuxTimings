@@ -7,6 +7,8 @@
 /* Holds all UI label widgets for live updates. */
 typedef struct {
     GtkWidget *window;
+    GtkWidget *research_box[3], *research_grid[3];
+    uint32_t research_version;
 
     /* Header */
     GtkWidget *lbl_cpu_name;

@@ -18,10 +18,10 @@
  *                         cross-sensor corroboration in a reference impl)
  *   PM_SOURCE_DOCUMENTED  published in a reference impl for exactly this
  *                         table version, not independently re-validated here
- *   PM_CANDIDATE          plausible correlation only; NEVER shown in the GUI,
- *                         debug output must label it as candidate
- *   PM_CONFLICTED         sources disagree on this field's meaning; NEVER
- *                         shown in the GUI, debug output must name the clash
+ *   PM_CANDIDATE          plausible correlation only; never in normal metrics,
+ *                         developer UI/debug must label it as candidate
+ *   PM_CONFLICTED         sources disagree on this field's meaning; never in normal
+ *                         metrics; developer UI/debug must name the clash
  */
 
 typedef enum {

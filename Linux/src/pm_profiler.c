@@ -1,6 +1,7 @@
 #include "build_version.h"
 #define _GNU_SOURCE
 #include <gtk/gtk.h>
+#include <gio/gio.h>
 #include <sched.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -318,7 +319,16 @@ static gboolean snapshot(profiler_t *p, float *temp)
     smu_metrics_t m;
     pm_table_read(p->version, v, p->words, p->ncore, &m);
     *temp = p->tctl_path[0] ? read_tctl(p) : (m.has_tctl ? m.tctl_c : NAN);
-    if (!isfinite(*temp)) { snprintf(p->error, sizeof(p->error), "Tctl unavailable: version=0x%08x words=%zu", (unsigned)p->version, n); g_free(v); return FALSE; }
+    if (!isfinite(*temp)) {
+        if (p->tctl_path[0])
+            snprintf(p->error, sizeof(p->error), "Tctl unavailable from hwmon sensor");
+        else
+            snprintf(p->error, sizeof(p->error),
+                     "Tctl unavailable: no hwmon Tctl or decoded mapping (0x%08x)",
+                     (unsigned)p->version);
+        g_free(v);
+        return FALSE;
+    }
     if (p->tick++ == 0) {
         if (m.has_ppt_limit) fprintf(p->file, "# ppt_limit_w=%.3f\n", m.ppt_limit_w);
         if (m.has_tdc_limit) fprintf(p->file, "# tdc_limit_a=%.3f\n", m.tdc_limit_a);
@@ -537,6 +547,7 @@ static void initialize_worker(GTask *task, gpointer source, gpointer data,
         fprintf(p->file, "# cpu=%d group=%d core=%d\n", p->cpu[i], p->group[i], p->core[i]);
     fprintf(p->file, "# phases: 0 idle; odd 1..%d group loads, even cooldown; %d all load; %d cooldown; from %d alternating core load/cooldown\n",
             2*group_tests(p), 2*group_tests(p)+1, 2*group_tests(p)+2, 2*group_tests(p)+3);
+    if (fflush(p->file) || ferror(p->file)) INIT_FAIL("Cannot write report header");
     INIT_STAGE(6);
     report_co(p);
     if (fflush(p->file) || ferror(p->file)) INIT_FAIL("Cannot write report header");
@@ -579,7 +590,7 @@ void on_pm_profiler(GSimpleAction *action, gpointer parent)
     gtk_window_set_default_size(GTK_WINDOW(p->win), 560, 240);
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     p->status = gtk_label_new(NULL);
-    set_status(p, "Preparing...");
+    set_status(p, "Starting initialization...");
     gtk_label_set_wrap(GTK_LABEL(p->status), TRUE);
     gtk_label_set_selectable(GTK_LABEL(p->status), TRUE);
     p->button = gtk_button_new_with_label("Stop");

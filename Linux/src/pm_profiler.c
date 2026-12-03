@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <sys/types.h>
 #include <fcntl.h>
+#include <glob.h>
 #include "pm_table.h"
 #include "pbo_config.h"
 
@@ -25,7 +26,11 @@ typedef struct {
     int cpu[CPU_SETSIZE], group[CPU_SETSIZE], core[CPU_SETSIZE];
     int group_id[CPU_SETSIZE], core_id[CPU_SETSIZE];
     GThread *workers[CPU_SETSIZE];
-    gint stop, failed;
+    gint stop, failed, heartbeat, watchdog_failed;
+    gint init_stage, init_cancel;
+    gboolean initializing, close_pending;
+    guint init_timer;
+    char tctl_path[640];
     gint64 start, phase_start;
     float baseline;
     char error[160];
@@ -38,8 +43,10 @@ static void report_co(profiler_t *p)
     bool valid[16];
     pm_read_co(p->version, p->ncore, p->ngroup, values, valid, p->file);
     pbo_candidates_t candidates;
-    backend_read_pbo_candidates(&candidates);
-    pbo_report_candidates(p->file, &candidates);
+    if (p->version == 0x00620205) {
+        backend_read_pbo_candidates(&candidates);
+        pbo_report_candidates(p->file, &candidates);
+    }
 }
 
 static int sysint(const char *path)
@@ -48,6 +55,41 @@ static int sysint(const char *path)
     int n = -1;
     if (f) { if (fscanf(f, "%d", &n) != 1) n = -1; fclose(f); }
     return n;
+}
+
+/* Use an independent, explicitly labelled CPU control temperature. */
+static gboolean find_tctl(profiler_t *p)
+{
+    glob_t paths = {0};
+    gboolean found = FALSE;
+    if (glob("/sys/class/hwmon/hwmon*/temp*_label", 0, NULL, &paths) == 0) {
+        for (size_t i = 0; i < paths.gl_pathc && !found; i++) {
+            const char *labelpath = paths.gl_pathv[i];
+            char *dir = g_path_get_dirname(labelpath);
+            char *namepath = g_build_filename(dir, "name", NULL);
+            char *name = NULL, *label = NULL;
+            if (g_file_get_contents(namepath, &name, NULL, NULL) &&
+                (!strcmp(g_strstrip(name), "k10temp") || !strcmp(name, "zenpower")) &&
+                g_file_get_contents(labelpath, &label, NULL, NULL) &&
+                !g_ascii_strcasecmp(g_strstrip(label), "Tctl")) {
+                size_t len = strlen(labelpath);
+                if (len >= 6 && len + 1 < sizeof(p->tctl_path)) {
+                    snprintf(p->tctl_path, sizeof(p->tctl_path), "%.*s_input",
+                             (int)(len - 6), labelpath);
+                    found = TRUE;
+                }
+            }
+            g_free(name); g_free(label); g_free(namepath); g_free(dir);
+        }
+    }
+    globfree(&paths);
+    return found;
+}
+
+static float read_tctl(const profiler_t *p)
+{
+    int milli = sysint(p->tctl_path);
+    return milli >= 0 && milli <= 150000 ? milli / 1000.0f : NAN;
 }
 
 static int cache_group(int cpu)
@@ -191,8 +233,16 @@ static gpointer burn(gpointer data)
         return NULL;
     }
     volatile uint64_t x = 123456789;
-    while (!g_atomic_int_get(&p->stop))
+    while (!g_atomic_int_get(&p->stop)) {
         for (int i = 0; i < 4096; i++) x = x * UINT64_C(6364136223846793005) + 1;
+        /* Stop load even if the GTK thread or a kernel read stalls. */
+        gint now = (gint)(g_get_monotonic_time() / G_USEC_PER_SEC);
+        if ((guint)now - (guint)g_atomic_int_get(&p->heartbeat) >= 5u) {
+            g_atomic_int_set(&p->watchdog_failed, 1);
+            g_atomic_int_set(&p->stop, 1);
+            break;
+        }
+    }
     return NULL;
 }
 
@@ -223,6 +273,7 @@ static int core_load(profiler_t *p)
 static void start_workers(profiler_t *p)
 {
     int g = load_group(p), k = core_load(p);
+    g_atomic_int_set(&p->heartbeat, (gint)(g_get_monotonic_time() / G_USEC_PER_SEC));
     g_atomic_int_set(&p->stop, 0);
     for (int i = 0; i < p->ncpu; i++) {
         if (!(all_load(p) || (g >= 0 && p->group[i] == g) ||
@@ -266,7 +317,7 @@ static gboolean snapshot(profiler_t *p, float *temp)
     if (n != (size_t)p->words) { snprintf(p->error, sizeof(p->error), "PM table size changed: %zu vs %d words", n, p->words); g_free(v); return FALSE; }
     smu_metrics_t m;
     pm_table_read(p->version, v, p->words, p->ncore, &m);
-    *temp = m.has_tctl ? m.tctl_c : NAN;
+    *temp = p->tctl_path[0] ? read_tctl(p) : (m.has_tctl ? m.tctl_c : NAN);
     if (!isfinite(*temp)) { snprintf(p->error, sizeof(p->error), "Tctl unavailable: version=0x%08x words=%zu", (unsigned)p->version, n); g_free(v); return FALSE; }
     if (p->tick++ == 0) {
         if (m.has_ppt_limit) fprintf(p->file, "# ppt_limit_w=%.3f\n", m.ppt_limit_w);
@@ -277,6 +328,7 @@ static gboolean snapshot(profiler_t *p, float *temp)
         if (m.uclk_mhz > 0) fprintf(p->file, "# uclk_mhz=%.3f\n", m.uclk_mhz);
         if (m.mclk_mhz > 0) fprintf(p->file, "# mclk_mhz=%.3f\n", m.mclk_mhz);
         fprintf(p->file, "# profiler_abort_tctl_c=95\n");
+        fprintf(p->file, "# tctl_source=%s\n", p->tctl_path[0] ? p->tctl_path : "decoded PM table");
         fprintf(p->file, "seconds,phase,phase_name,phase_seconds,tctl_c");
         for (int i = 0; i < p->words; i++) fprintf(p->file, ",word_%d_hex", i);
         fputc('\n', p->file);
@@ -325,9 +377,16 @@ static gboolean tick(gpointer data)
 {
     profiler_t *p = data;
     float t;
+    if (g_atomic_int_get(&p->watchdog_failed)) {
+        finish(p, "Aborted: sampling watchdog expired"); return G_SOURCE_REMOVE;
+    }
     if (g_atomic_int_get(&p->failed) || !snapshot(p, &t)) {
         finish(p, g_atomic_int_get(&p->failed) ? "Aborted: worker affinity/start failed" : p->error); return G_SOURCE_REMOVE;
     }
+    if (g_atomic_int_get(&p->watchdog_failed)) {
+        finish(p, "Aborted: sampling watchdog expired"); return G_SOURCE_REMOVE;
+    }
+    g_atomic_int_set(&p->heartbeat, (gint)(g_get_monotonic_time() / G_USEC_PER_SEC));
     if (t >= 95.0f) {
         finish(p, "Aborted: Tctl reached 95 C"); return G_SOURCE_REMOVE;
     }
@@ -380,6 +439,12 @@ static gboolean close_profiler(GtkWindow *win, gpointer data)
 {
     (void)win;
     profiler_t *p = data;
+    if (p->initializing) {
+        p->close_pending = TRUE;
+        g_atomic_int_set(&p->init_cancel, 1);
+        set_status(p, "Cancelling initialization; waiting for current I/O...");
+        return TRUE;
+    }
     if (p->file) finish(p, "Cancelled");
     GSimpleAction *launch = g_object_get_data(G_OBJECT(p->win), "launch");
     if (launch) g_simple_action_set_enabled(launch, TRUE);
@@ -392,8 +457,116 @@ static void cancel_profiler(GtkButton *button, gpointer data)
 {
     (void)button;
     profiler_t *p = data;
+    if (p->initializing) {
+        g_atomic_int_set(&p->init_cancel, 1);
+        set_status(p, "Cancelling initialization; waiting for current I/O...");
+        return;
+    }
     if (p->file) finish(p, "Cancelled");
     else gtk_window_close(GTK_WINDOW(p->win));
+}
+
+static const char *const init_messages[] = {
+    "Starting initialization...", "Reading SMU PM table version...",
+    "Reading raw PM table...", "Discovering CPU topology...",
+    "Locating CPU temperature sensor...", "Creating report...",
+    "Collecting optional PBO metadata...", "Starting idle baseline..."
+};
+
+static gboolean show_init_stage(gpointer data)
+{
+    profiler_t *p = data;
+    if (!g_atomic_int_get(&p->init_cancel))
+        set_status(p, init_messages[g_atomic_int_get(&p->init_stage)]);
+    return G_SOURCE_CONTINUE;
+}
+
+static void initialize_worker(GTask *task, gpointer source, gpointer data,
+                              GCancellable *cancellable)
+{
+    (void)source; (void)cancellable;
+    profiler_t *p = data;
+#define INIT_FAIL(message) do { g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_FAILED, "%s", message); return; } while (0)
+#define INIT_STAGE(n) do { if (g_atomic_int_get(&p->init_cancel)) INIT_FAIL("Cancelled"); g_atomic_int_set(&p->init_stage, n); } while (0)
+    INIT_STAGE(1);
+    FILE *f = fopen(PM_PATH "pm_table_version", "rb");
+    if (f) { if (fread(&p->version, 4, 1, f) != 1) p->version = 0; fclose(f); }
+    if (!p->version) INIT_FAIL("Cannot read PM table version");
+    INIT_STAGE(2);
+    f = fopen(PM_PATH "pm_table", "rb");
+    if (!f) INIT_FAIL("Cannot open PM table");
+    /* sysfs file sizes are not reliable; read bounded actual bytes. */
+    unsigned char *raw = g_malloc(1048577);
+    size_t actual = fread(raw, 1, 1048577, f);
+    int read_error = ferror(f);
+    fclose(f);
+    g_free(raw);
+    if (read_error || !actual || actual > 1048576 || actual % 4)
+        INIT_FAIL("Cannot read valid PM table size");
+    p->words = (int)(actual / 4);
+    INIT_STAGE(3);
+    if (!topology(p)) INIT_FAIL("Unsupported CPU topology");
+    INIT_STAGE(4);
+    find_tctl(p);
+    if (p->tctl_path[0] && !isfinite(read_tctl(p)))
+        INIT_FAIL("Cannot read hwmon Tctl");
+    INIT_STAGE(5);
+    int fd = g_file_open_tmp("tuxtimings-pm-profile-XXXXXX", &p->path, NULL);
+    if (fd < 0) INIT_FAIL("Cannot create report");
+    if (geteuid() == 0) {
+        const char *uid_text = g_getenv("SUDO_UID");
+        const char *gid_text = g_getenv("SUDO_GID");
+        if (uid_text && gid_text && *uid_text && *gid_text) {
+            char *ue, *ge;
+            errno = 0;
+            unsigned long uid = strtoul(uid_text, &ue, 10);
+            unsigned long gid = strtoul(gid_text, &ge, 10);
+            if (!errno && !*ue && !*ge && uid > 0 &&
+                uid < (uid_t)-1 && gid < (gid_t)-1) {
+                if (fchown(fd, (uid_t)uid, (gid_t)gid))
+                    g_warning("Cannot change profiler report owner: %s", strerror(errno));
+            }
+        }
+    }
+    p->file = fdopen(fd, "w");
+    if (!p->file) { close(fd); INIT_FAIL("Cannot open report"); }
+    fprintf(p->file, "# TuxTimings Build: %s\n", APP_VERSION);
+    fprintf(p->file, "# PM profiler v6; version=0x%08x; words=%d; groups=%d; cores=%d\n",
+            (unsigned)p->version, p->words, p->ngroup, p->ncore);
+    for (int i = 0; i < p->ncpu; i++)
+        fprintf(p->file, "# cpu=%d group=%d core=%d\n", p->cpu[i], p->group[i], p->core[i]);
+    fprintf(p->file, "# phases: 0 idle; odd 1..%d group loads, even cooldown; %d all load; %d cooldown; from %d alternating core load/cooldown\n",
+            2*group_tests(p), 2*group_tests(p)+1, 2*group_tests(p)+2, 2*group_tests(p)+3);
+    INIT_STAGE(6);
+    report_co(p);
+    if (fflush(p->file) || ferror(p->file)) INIT_FAIL("Cannot write report header");
+    INIT_STAGE(7);
+
+    g_task_return_boolean(task, TRUE);
+#undef INIT_STAGE
+#undef INIT_FAIL
+}
+
+static void initialized(GObject *source, GAsyncResult *result, gpointer data)
+{
+    (void)source;
+    profiler_t *p = data;
+    GError *error = NULL;
+    gboolean ok = g_task_propagate_boolean(G_TASK(result), &error);
+    g_source_remove(p->init_timer);
+    p->init_timer = 0;
+    p->initializing = FALSE;
+    if (g_atomic_int_get(&p->init_cancel) || !ok) {
+        finish(p, g_atomic_int_get(&p->init_cancel) ? "Cancelled" :
+               (error ? error->message : "Initialization failed"));
+        g_clear_error(&error);
+        if (p->close_pending) gtk_window_close(GTK_WINDOW(p->win));
+        return;
+    }
+    g_clear_error(&error);
+    set_status(p, "Starting idle baseline...");
+    p->start = p->phase_start = g_get_monotonic_time();
+    p->timer = g_timeout_add(1000, tick, p);
 }
 
 void on_pm_profiler(GSimpleAction *action, gpointer parent)
@@ -424,52 +597,10 @@ void on_pm_profiler(GSimpleAction *action, gpointer parent)
     g_signal_connect(p->win, "close-request", G_CALLBACK(close_profiler), p);
     g_signal_connect(p->button, "clicked", G_CALLBACK(cancel_profiler), p);
     gtk_window_present(GTK_WINDOW(p->win));
-    FILE *f = fopen(PM_PATH "pm_table_version", "rb");
-    if (f) { if (fread(&p->version, 4, 1, f) != 1) p->version = 0; fclose(f); }
-    f = fopen(PM_PATH "pm_table", "rb");
-    if (f) {
-        if (!fseek(f, 0, SEEK_END)) {
-            long size = ftell(f);
-            rewind(f);
-            if (size > 0 && size <= 1048576) {
-                unsigned char *raw = g_malloc(size);
-                size_t actual = fread(raw, 1, size, f);
-                if (!ferror(f) && actual > 0 && actual%4 == 0) p->words = actual/4;
-                g_free(raw);
-            }
-        }
-        fclose(f);
-    }
-    if (!p->words || !pm_layout_lookup(p->version) || !topology(p)) {
-        finish(p, "Unsupported PM table or CPU topology"); return;
-    }
-    int fd = g_file_open_tmp("tuxtimings-pm-profile-XXXXXX", &p->path, NULL);
-    if (fd < 0) { finish(p, "Cannot create report"); return; }
-    if (geteuid() == 0) {
-        const char *uid_text = g_getenv("SUDO_UID");
-        const char *gid_text = g_getenv("SUDO_GID");
-        if (uid_text && gid_text && *uid_text && *gid_text) {
-            char *ue, *ge;
-            errno = 0;
-            unsigned long uid = strtoul(uid_text, &ue, 10);
-            unsigned long gid = strtoul(gid_text, &ge, 10);
-            if (!errno && !*ue && !*ge && uid > 0 &&
-                uid < (uid_t)-1 && gid < (gid_t)-1) {
-                if (fchown(fd, (uid_t)uid, (gid_t)gid))
-                    g_warning("Cannot change profiler report owner: %s", strerror(errno));
-            }
-        }
-    }
-    p->file = fdopen(fd, "w");
-    if (!p->file) { close(fd); finish(p, "Cannot open report"); return; }
-    fprintf(p->file, "# TuxTimings Build: %s\n", APP_VERSION);
-    fprintf(p->file, "# PM profiler v6; version=0x%08x; words=%d; groups=%d; cores=%d\n",
-            (unsigned)p->version, p->words, p->ngroup, p->ncore);
-    for (int i = 0; i < p->ncpu; i++)
-        fprintf(p->file, "# cpu=%d group=%d core=%d\n", p->cpu[i], p->group[i], p->core[i]);
-    fprintf(p->file, "# phases: 0 idle; odd 1..%d group loads, even cooldown; %d all load; %d cooldown; from %d alternating core load/cooldown\n",
-            2*group_tests(p), 2*group_tests(p)+1, 2*group_tests(p)+2, 2*group_tests(p)+3);
-    report_co(p);
-    p->start = p->phase_start = g_get_monotonic_time();
-    p->timer = g_timeout_add(1000, tick, p);
+    p->initializing = TRUE;
+    p->init_timer = g_timeout_add(100, show_init_stage, p);
+    GTask *task = g_task_new(NULL, NULL, initialized, p);
+    g_task_set_task_data(task, p, NULL);
+    g_task_run_in_thread(task, initialize_worker);
+    g_object_unref(task);
 }

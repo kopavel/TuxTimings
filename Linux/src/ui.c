@@ -2232,6 +2232,7 @@ static void refresh_ui(app_widgets_t *w)
         util[0] = '\0';
 
         if (m->ppt_w > 0.0f)    snprintf(cur, sizeof(cur), "%.1fW", (double)m->ppt_w);
+        else if (uv->ppt_w > 0.0f) snprintf(cur, sizeof(cur), "%.1fW (unverified)", (double)uv->ppt_w);
         else                    snprintf(cur, sizeof(cur), "N/A");
         if (m->has_ppt_limit) {
             snprintf(lim, sizeof(lim), "%.0fW", (double)m->ppt_limit_w);

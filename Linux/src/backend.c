@@ -2355,7 +2355,10 @@ char *backend_read_system_report(unsigned sections)
            "Core", "MHz", "Fmax MHz", "Voltage V", "Power W", "Temp C", "C0 %", "CC1 %", "CC6 %");
     for (int i = 0; i < cores; i++) {
         char v[8][24];
-        report_number(v[0], sizeof(v[0]), i < m->core_clocks_count, m->core_clocks_ghz[i]*1000, 0);
+        bool pm_clock = i < m->core_clocks_count && m->core_clocks_ghz[i] > 0;
+        bool os_clock = i < m->core_freq_count && m->core_freq_mhz[i] > 0;
+        report_number(v[0], sizeof(v[0]), pm_clock || os_clock,
+                      pm_clock ? m->core_clocks_ghz[i]*1000 : m->core_freq_mhz[i], 0);
         report_number(v[1], sizeof(v[1]), i < m->core_fmax_count, m->core_fmax_ghz[i]*1000, 0);
         report_number(v[2], sizeof(v[2]), i < m->core_voltages_count, m->core_voltages[i], 3);
         report_number(v[3], sizeof(v[3]), i < m->core_power_count, m->core_power_w[i], 2);

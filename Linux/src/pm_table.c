@@ -351,7 +351,7 @@ void pm_table_read(uint32_t version, const float *table, int count,
     pm_table_decode(version, table, count, physical_cores, out, NULL);
 }
 
-/* Display-only legacy scalar readings. Never feed these into normal
+/* Display-only legacy readings. Never feed these into normal
  * metrics, derived limits, clock calculations or hardware decisions. */
 void pm_table_read_unverified(uint32_t version, const float *table, int count,
                               smu_metrics_t *out)
@@ -386,6 +386,8 @@ void pm_table_read_unverified(uint32_t version, const float *table, int count,
             }
             continue;
         }
+        /* 0x540104 PPT is confirmed, not a legacy fallback. */
+        if (version == 0x540104 && f->metric == PM_M_PPT_CURRENT) continue;
         /* Prefer the original TuxTimings mapping where alternatives exist. */
         if (f->metric == PM_M_VDDP && version == 0x540104 && f->index != 269)
             continue;

@@ -1031,10 +1031,9 @@ static void refresh_cpu_fused(app_widgets_t *w)
             gtk_widget_set_tooltip_text(w->lbl_fused[i], NULL);
         }
     }
-    /* SoC TDC is not yet semantically validated. Keep the raw response
-     * in the existing table cell, only in developer mode. */
-    if (developer_enabled && x.received[2]) {
-        set_label_fmt(w->lbl_soc_fused, "%.3g A", x.raw[2][0] / 1000.0);
+    /* SoC TDC and its mA scaling are unverified; display only. */
+    if (x.received[2] && x.raw[2][0] > 0 && x.raw[2][0] <= 2000000u) {
+        set_label_fmt(w->lbl_soc_fused, "%.3g A *", x.raw[2][0] / 1000.0);
         char raw[96];
         snprintf(raw, sizeof(raw), "Unverified SoC TDC; assumed mA: RSMU 0xD9 = %u (0x%08X)",
                  x.raw[2][0], x.raw[2][0]);
@@ -2236,52 +2235,34 @@ static void refresh_ui(app_widgets_t *w)
         set_label_text(w->lbl_tdie, tbuf);
     }
 
-    /* CPU tab — PBO / power limits: current / limit / utilization.
-     * Utilization only when BOTH operands valid and limit > 0; high
-     * utilization is an estimate of the limiting factor, NOT a measured
-     * throttling flag (no throttle-flag source is published). */
+    /* CPU tab — PBO / power limits: current and configured limit. */
     {
-        char cur[32], lim[32], util[24];
-        util[0] = '\0';
+        char cur[32], lim[32];
 
         if (m->ppt_w > 0.0f)    snprintf(cur, sizeof(cur), "%.1fW", (double)m->ppt_w);
         else if (uv->ppt_w > 0.0f) snprintf(cur, sizeof(cur), "%.1fW *", (double)uv->ppt_w);
         else                    snprintf(cur, sizeof(cur), "N/A");
         if (m->has_ppt_limit) {
             snprintf(lim, sizeof(lim), "%.0fW", (double)m->ppt_limit_w);
-            if (m->ppt_w > 0.0f && m->ppt_limit_w > 0.0f)
-                snprintf(util, sizeof(util), "  (%.0f%%)",
-                         100.0 * m->ppt_w / m->ppt_limit_w);
         } else snprintf(lim, sizeof(lim), "N/A");
         set_label_text(w->lbl_pbo_ppt, cur);
         set_label_text(w->lbl_cpu_limit[0], lim);
-        gtk_widget_set_tooltip_text(w->lbl_pbo_ppt, util[0] ? util : NULL);
 
-        util[0] = '\0';
         if (m->has_tdc_current) snprintf(cur, sizeof(cur), "%.2fA", (double)m->tdc_current_a);
         else                    snprintf(cur, sizeof(cur), "N/A");
         if (m->has_tdc_limit) {
             snprintf(lim, sizeof(lim), "%.0fA", (double)m->tdc_limit_a);
-            if (m->has_tdc_current && m->tdc_limit_a > 0.0f)
-                snprintf(util, sizeof(util), "  (%.0f%%)",
-                         100.0 * m->tdc_current_a / m->tdc_limit_a);
         } else snprintf(lim, sizeof(lim), "N/A");
         set_label_text(w->lbl_pbo_tdc, cur);
         set_label_text(w->lbl_cpu_limit[1], lim);
-        gtk_widget_set_tooltip_text(w->lbl_pbo_tdc, util[0] ? util : NULL);
 
-        util[0] = '\0';
         if (m->has_edc_current) snprintf(cur, sizeof(cur), "%.2fA", (double)m->edc_current_a);
         else                    snprintf(cur, sizeof(cur), "N/A");
         if (m->has_edc_limit) {
             snprintf(lim, sizeof(lim), "%.0fA", (double)m->edc_limit_a);
-            if (m->has_edc_current && m->edc_limit_a > 0.0f)
-                snprintf(util, sizeof(util), "  (%.0f%%)",
-                         100.0 * m->edc_current_a / m->edc_limit_a);
         } else snprintf(lim, sizeof(lim), "N/A");
         set_label_text(w->lbl_pbo_edc, cur);
         set_label_text(w->lbl_cpu_limit[2], lim);
-        gtk_widget_set_tooltip_text(w->lbl_pbo_edc, util[0] ? util : NULL);
 
         float now = m->has_tctl ? m->tctl_c : m->cpu_temp_c;
         if (now > 0.0f)
@@ -2995,7 +2976,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     gtk_widget_set_visible(developer_page, developer_enabled);
 
     gtk_box_append(GTK_BOX(main_box), notebook);
-    GtkWidget *legend = make_label("* Unverified PM table mapping or candidate.", "footer-muted");
+    GtkWidget *legend = make_label("* Unverified SMU mapping or candidate.", "footer-muted");
     gtk_label_set_wrap(GTK_LABEL(legend), TRUE);
     gtk_box_append(GTK_BOX(main_box), legend);
 

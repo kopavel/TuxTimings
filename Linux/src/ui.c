@@ -289,9 +289,15 @@ static void grid_row(GtkWidget *grid, int row, const char *label_text, GtkWidget
 
 static void set_label_text(GtkWidget *label, const char *text)
 {
-    gtk_label_set_text(GTK_LABEL(label), text);
-    if (gtk_label_get_ellipsize(GTK_LABEL(label)) != PANGO_ELLIPSIZE_NONE)
-        gtk_widget_set_tooltip_text(label, text);
+    const char *source = g_object_get_data(G_OBJECT(label), "telemetry-source");
+    gboolean available = text && *text && strcmp(text, "N/A") && strcmp(text, "—");
+    telemetry_field_update((telemetry_field_t){label, text},
+        (telemetry_value_t){text, available, PM_CONFIRMED, source, NULL});
+}
+
+static void field_source(GtkWidget *label, const char *source)
+{
+    g_object_set_data_full(G_OBJECT(label), "telemetry-source", g_strdup(source), g_free);
 }
 
 static void set_label_fmt(GtkWidget *label, const char *fmt, ...)
@@ -1244,21 +1250,33 @@ static const dram_channel_t *cur_channel(const app_widgets_t *w)
 /* N/A-safe setters: unavailable values never render as 0 or empty. */
 static void set_u(GtkWidget *l, const dram_channel_t *d, uint32_t v)
 {
+    char source[160];
+    snprintf(source, sizeof(source), "Method: SMN via /sys/kernel/ryzen_smu_drv/smn; UMC offset 0x%08X; dram decoder", d ? (unsigned)d->smn_offset : 0u);
+    field_source(l, source);
     if (d) set_label_fmt(l, "%u", v);
     else   set_label_text(l, "N/A");
 }
 static void set_f(GtkWidget *l, const dram_channel_t *d, float v)
 {
+    char source[160];
+    snprintf(source, sizeof(source), "Method: SMN via /sys/kernel/ryzen_smu_drv/smn; UMC offset 0x%08X; dram decoder", d ? (unsigned)d->smn_offset : 0u);
+    field_source(l, source);
     if (d) set_label_fmt(l, "%.0f", v);
     else   set_label_text(l, "N/A");
 }
 static void set_b(GtkWidget *l, const dram_channel_t *d, bool v)
 {
+    char source[160];
+    snprintf(source, sizeof(source), "Method: SMN via /sys/kernel/ryzen_smu_drv/smn; UMC offset 0x%08X; dram decoder", d ? (unsigned)d->smn_offset : 0u);
+    field_source(l, source);
     if (d) set_label_text(l, v ? "Enabled" : "Disabled");
     else   set_label_text(l, "N/A");
 }
 static void set_s(GtkWidget *l, const dram_channel_t *d, const char *s)
 {
+    char source[160];
+    snprintf(source, sizeof(source), "Method: SMN via /sys/kernel/ryzen_smu_drv/smn; UMC offset 0x%08X; dram decoder", d ? (unsigned)d->smn_offset : 0u);
+    field_source(l, source);
     if (d && s && s[0]) set_label_text(l, s);
     else                set_label_text(l, "N/A");
 }
@@ -1307,9 +1325,10 @@ static void grid_row_txt(GtkWidget *g, int *r, const char *label, const char *va
 {
     GtkWidget *l = make_label(label, "label");
     GtkWidget *v = make_value(value);
+    field_source(v, s_spd_cur ? s_spd_cur->source : "SPD EEPROM via spd5118 sysfs");
     spd_compact_label(l, 15, 15);
     spd_compact_label(v, 1, 28);
-    if (!value[0]) set_label_text(v, "N/A");
+    set_label_text(v, value[0] ? value : "N/A");
     gtk_grid_attach(GTK_GRID(g), l, 0, *r, 1, 1);
     gtk_grid_attach(GTK_GRID(g), v, 1, *r, 1, 1);
     (*r)++;
@@ -1614,10 +1633,12 @@ static void spd_update_labels(app_widgets_t *w, const backend_spd_entry_t *e)
     char buf[600];
 
     static int prev_module = -1;
-    if (e == s_spd_cur && w->selected_module == prev_module)
+    static gboolean prev_debug;
+    if (e == s_spd_cur && w->selected_module == prev_module && prev_debug == developer_enabled)
         return;                     /* static data — nothing to redo */
     s_spd_cur = e;
     prev_module = w->selected_module;
+    prev_debug = developer_enabled;
 
     if (!e || !e->decode_ok) {
         const char *err = (e && e->info.error[0])
@@ -1641,6 +1662,8 @@ static void spd_update_labels(app_widgets_t *w, const backend_spd_entry_t *e)
         return;
     }
     const spd_info_t *s = &e->info;
+    GtkWidget *spd_labels[] = {w->lbl_spd_note, w->lbl_spd_crc, w->lbl_spd_man, w->lbl_spd_dram, w->lbl_spd_part, w->lbl_spd_serial, w->lbl_spd_date, w->lbl_spd_rev, w->lbl_spd_geom, w->lbl_spd_org, w->lbl_spd_caps, w->lbl_spd_volt, w->lbl_spd_phys, w->lbl_spd_mirror};
+    for (size_t i = 0; i < G_N_ELEMENTS(spd_labels); i++) field_source(spd_labels[i], e->source);
 
     /* Use the same physical slot label as the DIMM selector. */
     const char *slot = e->slot_label;
@@ -1937,7 +1960,7 @@ static void refresh_ui(app_widgets_t *w)
     set_legacy_value(w->lbl_vddp, m->vddp, uv->vddp, 4, "V", "—", layout, PM_M_VDDP);
     set_legacy_value(w->lbl_vddg_ccd, m->vddg_ccd, uv->vddg_ccd, 4, "V", "—", layout, PM_M_VDDG_CCD);
     set_legacy_value(w->lbl_vddg_iod, m->vddg_iod, uv->vddg_iod, 4, "V", "—", layout, PM_M_VDDG_IOD);
-    SET_VOLT(w->lbl_vdd_misc, m->vdd_misc);
+    set_legacy_value(w->lbl_vdd_misc, m->vdd_misc, 0, 4, "V", "—", layout, PM_M_VDD_MISC);
     telemetry_field_number((telemetry_field_t){w->lbl_mem_vdd, "—"}, m->mem_vdd, m->mem_vdd > 0, "%.4fV", PM_CONFIRMED, "Method: sysfs /sys/kernel/aod_voltages/mem_vddio", "Millivolts converted to volts.");
     telemetry_field_number((telemetry_field_t){w->lbl_mem_vddq, "—"}, m->mem_vddq, m->mem_vddq > 0, "%.4fV", PM_CONFIRMED, "Method: sysfs /sys/kernel/aod_voltages/mem_vddq", "Millivolts converted to volts.");
     telemetry_field_number((telemetry_field_t){w->lbl_cpu_vddio, "—"}, m->cpu_vddio, m->cpu_vddio > 0, "%.4fV", PM_CONFIRMED, "Method: sysfs /sys/kernel/aod_voltages/cpu_vddio", "Millivolts converted to volts.");
@@ -2122,6 +2145,25 @@ static void refresh_ui(app_widgets_t *w)
     /* Electrical (AOD) — raw codes decoded to impedances in dram_decode.c */
     {
         const aod_mem_info_t *a = &s->aod;
+        char source[256];
+        snprintf(source, sizeof(source), "Method: sysfs /sys/kernel/aod_voltages/full_raw; AOD layout: %s", a->layout);
+        field_source(w->lbl_proc_odt, source);
+        field_source(w->lbl_proc_odt_pu, source);
+        field_source(w->lbl_proc_odt_pd, source);
+        field_source(w->lbl_rtt_nom_wr, source);
+        field_source(w->lbl_rtt_nom_rd, source);
+        field_source(w->lbl_rtt_wr, source);
+        field_source(w->lbl_rtt_park, source);
+        field_source(w->lbl_rtt_park_dqs, source);
+        field_source(w->lbl_cadbus_ds, source);
+        field_source(w->lbl_proc_dq_ds, source);
+        field_source(w->lbl_proc_dq_ds_pu, source);
+        field_source(w->lbl_proc_dq_ds_pd, source);
+        field_source(w->lbl_proc_cs_ds, source);
+        field_source(w->lbl_proc_ck_ds, source);
+        field_source(w->lbl_dram_ds, source);
+        field_source(w->lbl_dram_dq_ds_pu, source);
+        field_source(w->lbl_dram_dq_ds_pd, source);
         char tmp[48];
         bool pu_pd = a->has_proc_odt_pu && a->has_proc_odt_pd &&
                      (a->proc_odt_pu_raw != a->proc_odt_pd_raw);
@@ -2212,22 +2254,10 @@ static void refresh_ui(app_widgets_t *w)
                 telemetry_field_number((telemetry_field_t){w->lbl_core_freq[i], "N/A"},
                     m->core_freq_mhz[i], i < m->core_freq_count && m->core_freq_mhz[i] > 0,
                     "%.0f", PM_CONFIRMED, "Method: sysfs cpufreq scaling_cur_freq", "OS fallback aggregated by physical core.");
-            if (i < m->core_voltages_count && m->core_voltages[i] > 0.0f)
-                set_label_fmt(w->lbl_core_volt[i], "%.4fV",
-                              (double)m->core_voltages[i]);
-            else
-                set_label_text(w->lbl_core_volt[i], "N/A");
-            if (i < m->core_power_count && m->core_power_w[i] > 0.0f)
-                set_label_fmt(w->lbl_core_pw[i], "%.2fW", (double)m->core_power_w[i]);
-            else
-                set_label_text(w->lbl_core_pw[i], "N/A");
-            if (i < m->core_res_count) {
-                set_label_fmt(w->lbl_core_c0[i], "%.0f%%", (double)m->core_c0_pct[i]);
-                set_label_fmt(w->lbl_core_cc6[i], "%.0f%%", (double)m->core_cc6_pct[i]);
-            } else {
-                set_label_text(w->lbl_core_c0[i], "N/A");
-                set_label_text(w->lbl_core_cc6[i], "N/A");
-            }
+            pm_number(w->lbl_core_volt[i], m->core_voltages[i], i < m->core_voltages_count && m->core_voltages[i] > 0, "%.4fV", layout, PM_M_CORE_VOLTAGE);
+            pm_number(w->lbl_core_pw[i], m->core_power_w[i], i < m->core_power_count && m->core_power_w[i] > 0, "%.2fW", layout, PM_M_CORE_POWER);
+            pm_number(w->lbl_core_c0[i], m->core_c0_pct[i], i < m->core_res_count, "%.0f%%", layout, PM_M_CORE_C0);
+            pm_number(w->lbl_core_cc6[i], m->core_cc6_pct[i], i < m->core_res_count, "%.0f%%", layout, PM_M_CORE_CC6);
         }
     }
 
@@ -2258,50 +2288,24 @@ static void refresh_ui(app_widgets_t *w)
             size_t used = strlen(tbuf);
             snprintf(tbuf + used, sizeof(tbuf) - used, "IOD: %.1f°C", (double)uv->iod_hotspot_c);
         }
-        char *source = uncertain ? telemetry_pm_provenance(layout, PM_M_IOD_HOTSPOT, FALSE, TRUE) : NULL;
+        char *source = uncertain ? telemetry_pm_provenance(layout, PM_M_IOD_HOTSPOT, FALSE, TRUE) : g_strdup("Method: PM table temperature fields and Linux hwmon (k10temp) overlay");
         telemetry_field_update((telemetry_field_t){w->lbl_tdie, "—"},
             (telemetry_value_t){tbuf, TRUE, uncertain ? PM_CANDIDATE : PM_CONFIRMED,
-                source, "The IOD temperature sensor identity is unresolved."});
+                source, uncertain ? "The IOD temperature sensor identity is unresolved." : NULL});
         g_free(source);
     }
 
-    /* CPU tab — PBO / power limits: current and configured limit. */
-    {
-        char cur[32], lim[32];
-
-        set_legacy_value(w->lbl_pbo_ppt, m->ppt_w, uv->ppt_w, 1, "W", "N/A",
-                         layout, PM_M_PPT_CURRENT);
-        if (m->has_ppt_limit) {
-            snprintf(lim, sizeof(lim), "%.0fW", (double)m->ppt_limit_w);
-        } else snprintf(lim, sizeof(lim), "N/A");
-        set_label_text(w->lbl_cpu_limit[0], lim);
-
-        if (m->has_tdc_current) snprintf(cur, sizeof(cur), "%.2fA", (double)m->tdc_current_a);
-        else                    snprintf(cur, sizeof(cur), "N/A");
-        if (m->has_tdc_limit) {
-            snprintf(lim, sizeof(lim), "%.0fA", (double)m->tdc_limit_a);
-        } else snprintf(lim, sizeof(lim), "N/A");
-        set_label_text(w->lbl_pbo_tdc, cur);
-        set_label_text(w->lbl_cpu_limit[1], lim);
-
-        if (m->has_edc_current) snprintf(cur, sizeof(cur), "%.2fA", (double)m->edc_current_a);
-        else                    snprintf(cur, sizeof(cur), "N/A");
-        if (m->has_edc_limit) {
-            snprintf(lim, sizeof(lim), "%.0fA", (double)m->edc_limit_a);
-        } else snprintf(lim, sizeof(lim), "N/A");
-        set_label_text(w->lbl_pbo_edc, cur);
-        set_label_text(w->lbl_cpu_limit[2], lim);
-
-        float now = m->has_tctl ? m->tctl_c : m->cpu_temp_c;
-        if (now > 0.0f)
-            set_label_fmt(w->lbl_pbo_thermal, "%.1f°C", (double)now);
-        else
-            set_label_text(w->lbl_pbo_thermal, "N/A");
-        if (m->has_thermal_limit)
-            set_label_fmt(w->lbl_cpu_limit[3], "%.0f°C", (double)m->thermal_limit_c);
-        else
-            set_label_text(w->lbl_cpu_limit[3], "N/A");
-    }
+    /* CPU tab — PBO / power limits. */
+    set_legacy_value(w->lbl_pbo_ppt, m->ppt_w, uv->ppt_w, 1, "W", "N/A", layout, PM_M_PPT_CURRENT);
+    pm_number(w->lbl_cpu_limit[0], m->ppt_limit_w, m->has_ppt_limit, "%.0fW", layout, PM_M_PPT_LIMIT);
+    pm_number(w->lbl_pbo_tdc, m->tdc_current_a, m->has_tdc_current, "%.2fA", layout, PM_M_TDC_CURRENT);
+    pm_number(w->lbl_cpu_limit[1], m->tdc_limit_a, m->has_tdc_limit, "%.0fA", layout, PM_M_TDC_LIMIT);
+    pm_number(w->lbl_pbo_edc, m->edc_current_a, m->has_edc_current, "%.2fA", layout, PM_M_EDC_CURRENT);
+    pm_number(w->lbl_cpu_limit[2], m->edc_limit_a, m->has_edc_limit, "%.0fA", layout, PM_M_EDC_LIMIT);
+    float now = m->has_tctl ? m->tctl_c : m->cpu_temp_c;
+    telemetry_field_number((telemetry_field_t){w->lbl_pbo_thermal, "N/A"}, now, now > 0,
+        "%.1f°C", PM_CONFIRMED, "Method: PM table Tctl or hwmon overlay", NULL);
+    pm_number(w->lbl_cpu_limit[3], m->thermal_limit_c, m->has_thermal_limit, "%.0f°C", layout, PM_M_THM_LIMIT);
 
     /* Aggregate only the exact 16-core Granite Ridge PM layout with
      * established contiguous eight-core CCD slots. Do not extrapolate
@@ -2388,7 +2392,12 @@ static void refresh_ui(app_widgets_t *w)
         if (off == 0)
             snprintf(buf, sizeof(buf),
                      "N/A — no kernel interface for this board's fan controller (EC-only)");
-        set_label_text(w->lbl_fans, buf);
+        GString *source = g_string_new("Method: hwmon sysfs RPM readings");
+        for (int i = 0; i < s->fan_count; i++)
+            g_string_append_printf(source, "\n%s: %s", s->fans[i].label, s->fans[i].source);
+        telemetry_field_update((telemetry_field_t){w->lbl_fans, buf},
+            (telemetry_value_t){buf, s->fan_count > 0, PM_CONFIRMED, source->str, NULL});
+        g_string_free(source, TRUE);
     }
 
     /* Show legacy arrays separately: slot order is not physical core order. */
@@ -2473,6 +2482,13 @@ static void on_developer_toggled(GSimpleAction *action, GVariant *value, gpointe
         refresh_cpu_fused(w);
         refresh_pbo_getters(w);
         refresh_ui(w);
+        refresh_pbo(w);
+        GtkWidget *bench_labels[] = {w->lbl_bench_lat_l1, w->lbl_bench_lat_l2, w->lbl_bench_lat_l3, w->lbl_bench_lat_dram, w->lbl_bench_bw_read, w->lbl_bench_bw_write, w->lbl_bench_status, w->lbl_pi_time, w->lbl_pi_status};
+        for (size_t i = 0; i < G_N_ELEMENTS(bench_labels); i++) {
+            char *value_text = g_strdup(gtk_label_get_text(GTK_LABEL(bench_labels[i])));
+            set_label_text(bench_labels[i], value_text);
+            g_free(value_text);
+        }
     }
     refresh_developer();
 }
@@ -3018,6 +3034,57 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     GtkWidget *legend = make_label("* Unverified SMU mapping or candidate.", "footer-muted");
     gtk_label_set_wrap(GTK_LABEL(legend), TRUE);
     gtk_box_append(GTK_BOX(main_box), legend);
+
+    /* Acquisition metadata for fields using the ordinary text setters. */
+    field_source(w->lbl_cpu_name, "Method: CPU identification (backend CPU info)");
+    field_source(w->lbl_codename, "Method: sysfs /sys/kernel/ryzen_smu_drv/{codename,version,pm_table_version}");
+    field_source(w->lbl_board_info, "Method: SMBIOS/DMI board and BIOS metadata; AGESA detection");
+    field_source(w->lbl_speed, "Method: UMC timing-derived memory speed; fallback PM MCLK or SMBIOS configured speed");
+    field_source(w->lbl_bclk, "Method: SMBIOS BIOS BCLK; fallback /dev/cpu/0/msr");
+    field_source(w->lbl_spd_temp, "Method: sysfs /sys/class/hwmon/*/temp1_input (spd5118)");
+    field_source(w->lbl_capacity, "Method: SMBIOS/DMI memory device metadata");
+    field_source(w->lbl_manufacturer, "Method: SMBIOS/DMI memory device metadata");
+    field_source(w->lbl_part_number, "Method: SMBIOS/DMI memory device metadata");
+    field_source(w->lbl_serial_number, "Method: SMBIOS/DMI memory device metadata");
+    field_source(w->lbl_rank, "Method: SMBIOS/DMI memory device metadata");
+    field_source(w->lbl_footer_type, "Method: CPU codename to memory type mapping");
+    field_source(w->lbl_gdm, "Method: SMN UMC register decoding; slot labels resolved against SMBIOS");
+    field_source(w->lbl_powerdown, "Method: SMN UMC register decoding; slot labels resolved against SMBIOS");
+    field_source(w->lbl_channel_note, "Method: SMN UMC register decoding; slot labels resolved against SMBIOS");
+    field_source(w->lbl_dimm_channel, "Method: SMN UMC register decoding; slot labels resolved against SMBIOS");
+    field_source(w->lbl_channel_ranks, "Method: SMN UMC register decoding; slot labels resolved against SMBIOS");
+    field_source(w->lbl_memclk_ratio, "Method: SMN UMC register decoding; slot labels resolved against SMBIOS");
+    field_source(w->lbl_trfc_ns, "Method: SMN UMC register decoding; slot labels resolved against SMBIOS");
+    field_source(w->lbl_pbo_thermal, "Method: PM table Tctl or hwmon CPU temperature overlay");
+    field_source(w->lbl_pbo_scalar, "Method: RSMU GET 0x6D via ryzen_smu_drv");
+    field_source(w->lbl_pbo_smu_fmax, "Method: RSMU GET 0x6E via ryzen_smu_drv");
+    field_source(w->lbl_config_fmax, "Method: maximum of decoded PM table per-core boost limits");
+    field_source(w->lbl_bench_lat_l1, "Method: local memory benchmark (bench.c / tuxbench)");
+    field_source(w->lbl_bench_lat_l2, "Method: local memory benchmark (bench.c / tuxbench)");
+    field_source(w->lbl_bench_lat_l3, "Method: local memory benchmark (bench.c / tuxbench)");
+    field_source(w->lbl_bench_lat_dram, "Method: local memory benchmark (bench.c / tuxbench)");
+    field_source(w->lbl_bench_bw_read, "Method: local memory benchmark (bench.c / tuxbench)");
+    field_source(w->lbl_bench_bw_write, "Method: local memory benchmark (bench.c / tuxbench)");
+    field_source(w->lbl_bench_status, "Method: local benchmark job state");
+    field_source(w->lbl_pi_status, "Method: local benchmark job state");
+    field_source(w->lbl_pi_time, "Method: local GMP pi benchmark elapsed time");
+    for (int i = 0; i < MAX_CORES; i++) {
+        field_source(w->lbl_core_load[i], "Method: /proc/stat deltas; per-logical-CPU utilization");
+        field_source(w->lbl_core_t[i], "Method: PM table core temperature or sysfs hwmon Core N temperature overlay");
+        field_source(w->lbl_core_co[i], "Method: RSMU GET 0xD5, per-core PSM margin");
+        field_source(w->lbl_core_cppc[i], "Method: Linux CPPC sysfs ranking");
+        field_source(w->lbl_core_highest[i], "Method: Linux CPPC sysfs highest performance");
+        field_source(w->lbl_core_fmax[i], "Method: PM table per-core boost limit");
+    }
+    for (int i = 0; i < 5; i++) for (int j = 0; j < 3; j++)
+        field_source(w->lbl_curve_shaper[i][j], "Method: RSMU GET 0x84, decoded frequency and temperature tier");
+    for (int c = 0; c < 2; c++) {
+        field_source(w->lbl_ccd_telemetry[0][c], "Method: maximum of PM table core clocks in CCD");
+        field_source(w->lbl_ccd_telemetry[1][c], "Method: sum of PM table core power in CCD");
+        field_source(w->lbl_ccd_telemetry[2][c], "Method: mean of PM table core C0 residency in CCD");
+        field_source(w->lbl_ccd_telemetry[3][c], "Method: mean of PM table core CC6 residency in CCD");
+        field_source(w->lbl_ccd_telemetry[4][c], "Method: PM table CCD-local temperature lanes");
+    }
 
     /* Initial data load */
     refresh_ui(w);

@@ -118,6 +118,7 @@ typedef struct {
 typedef struct {
     char label[16];
     int rpm;
+    char source[640];
 } fan_reading_t;
 
 typedef struct {

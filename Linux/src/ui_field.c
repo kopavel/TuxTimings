@@ -14,8 +14,8 @@ void telemetry_field_update(telemetry_field_t field, telemetry_value_t value)
     const char *plain = value.available && value.text ? value.text :
                         (field.missing ? field.missing : "N/A");
     char *text = uncertain ? g_strdup_printf("%s *", plain) : g_strdup(plain);
-    char *tip = value.available && (uncertain || debug_enabled) ? g_strdup_printf("%s\nSource: %s\n%s",
-        uncertain ? "Unverified — display only." : "Available telemetry",
+    char *tip = (uncertain || debug_enabled) ? g_strdup_printf("%s\nSource: %s\n%s",
+        uncertain ? "Unverified — display only." : (value.available ? "Available telemetry" : "Unavailable telemetry"),
         value.source && *value.source ? value.source : "Not documented",
         value.explanation && *value.explanation ? value.explanation :
             (uncertain ? "Interpretation has not been independently validated." : "") ) : NULL;

@@ -817,6 +817,7 @@ static int read_fans(fan_reading_t *fans, int *count)
             else
                 snprintf(fan->label, sizeof(fan->label), "Fan%d", i);
             fan->rpm = rpm;
+            snprintf(fan->source, sizeof(fan->source), "%s", path);
         }
     }
     closedir(hwmon);

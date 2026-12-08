@@ -18,11 +18,12 @@ typedef struct {
     const char *missing;
 } telemetry_field_t;
 
+void telemetry_field_set_debug(gboolean enabled);
 void telemetry_field_update(telemetry_field_t field, telemetry_value_t value);
 void telemetry_field_number(telemetry_field_t field, double number,
                             gboolean available, const char *format,
                             pm_confidence_t confidence,
                             const char *source, const char *explanation);
 char *telemetry_pm_provenance(const pm_layout_t *layout, pm_metric_id_t metric,
-                              gboolean slots);
+                              gboolean slots, gboolean uncertain);
 #endif

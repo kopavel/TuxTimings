@@ -224,6 +224,7 @@ static void load_css(void)
 {
     selected_theme = theme_config_load();
     developer_enabled = developer_config_load();
+    telemetry_field_set_debug(developer_enabled);
     apply_theme(selected_theme);
 }
 
@@ -1025,17 +1026,14 @@ static void refresh_cpu_fused(app_widgets_t *w)
     pbo_fused_t x;
     pbo_read_fused_current(&x);
     for (int i = 0; i < 2; i++) {
-        if (x.received[i] && x.raw[i][0] > 0 && x.raw[i][0] <= 2000000u) {
-            set_label_fmt(w->lbl_fused[i], "%.3g %s",
-                          x.raw[i][0] / 1000.0, i == 0 ? "W" : "A");
-            char raw[64];
-            snprintf(raw, sizeof(raw), "RSMU 0x%02X: %u (0x%08X)",
-                     i == 0 ? 0xDC : 0xDB, x.raw[i][0], x.raw[i][0]);
-            gtk_widget_set_tooltip_text(w->lbl_fused[i], raw);
-        } else {
-            set_label_text(w->lbl_fused[i], "N/A");
-            gtk_widget_set_tooltip_text(w->lbl_fused[i], NULL);
-        }
+        char raw[128];
+        snprintf(raw, sizeof(raw), "Method: RSMU command 0x%02X via ryzen_smu_drv; raw %u (0x%08X)",
+                 i == 0 ? 0xDC : 0xDB, x.raw[i][0], x.raw[i][0]);
+        telemetry_field_number((telemetry_field_t){w->lbl_fused[i], "N/A"},
+            x.raw[i][0] / 1000.0,
+            x.received[i] && x.raw[i][0] > 0 && x.raw[i][0] <= 2000000u,
+            i == 0 ? "%.3g W" : "%.3g A", PM_CONFIRMED, raw,
+            i == 0 ? "Fused PPT; raw milliwatts." : "Fused TDC; raw milliamperes.");
     }
     /* SoC TDC and its mA scaling are unverified; display only. */
     if (x.received[2] && x.raw[2][0] > 0 && x.raw[2][0] <= 2000000u) {
@@ -1826,14 +1824,24 @@ static void set_legacy_value(GtkWidget *label, float value, float legacy,
                              const pm_layout_t *layout, pm_metric_id_t metric)
 {
     gboolean uncertain = value <= 0 && legacy > 0;
-    char *source = uncertain ? telemetry_pm_provenance(layout, metric, FALSE) : NULL;
+    char *source = (uncertain || developer_enabled) ? telemetry_pm_provenance(layout, metric, FALSE, uncertain) : NULL;
     char *formatted = g_strdup_printf("%.*f%s", precision,
                                        (double)(uncertain ? legacy : value), unit);
     telemetry_field_update((telemetry_field_t){label, missing},
         (telemetry_value_t){formatted, value > 0 || uncertain,
             uncertain ? PM_CANDIDATE : PM_CONFIRMED, source,
-            "Legacy or candidate interpretation; not independently verified."});
+            uncertain ? "Legacy or candidate interpretation; not independently verified." : "Decoder-selected trusted value."});
     g_free(formatted);
+    g_free(source);
+}
+
+static void pm_number(GtkWidget *label, double value, gboolean valid,
+                      const char *format, const pm_layout_t *layout, pm_metric_id_t metric)
+{
+    char *source = developer_enabled && valid ?
+        telemetry_pm_provenance(layout, metric, FALSE, FALSE) : NULL;
+    telemetry_field_number((telemetry_field_t){label, "N/A"}, value, valid,
+                           format, PM_CONFIRMED, source, NULL);
     g_free(source);
 }
 
@@ -1891,7 +1899,7 @@ static void refresh_ui(app_widgets_t *w)
     else
         set_label_text(w->lbl_speed, "—");
     set_legacy_value(w->lbl_mclk, m->mclk_mhz, uv->mclk_mhz, 0, " MHz", "N/A", layout, PM_M_MCLK);
-    set_label_fmt(w->lbl_fclk, "%.0f MHz", m->fclk_mhz);
+    pm_number(w->lbl_fclk, m->fclk_mhz, m->fclk_mhz > 0, "%.0f MHz", layout, PM_M_FCLK);
     set_legacy_value(w->lbl_uclk, m->uclk_mhz, uv->uclk_mhz, 0, " MHz", "N/A", layout, PM_M_UCLK);
     set_label_fmt(w->lbl_bclk, "%.1f MHz", m->bclk_mhz);
     set_label_text(w->lbl_gdm, d ? (d->t.gdm_enabled ? "True" : "False") : "N/A");
@@ -1930,10 +1938,10 @@ static void refresh_ui(app_widgets_t *w)
     set_legacy_value(w->lbl_vddg_ccd, m->vddg_ccd, uv->vddg_ccd, 4, "V", "—", layout, PM_M_VDDG_CCD);
     set_legacy_value(w->lbl_vddg_iod, m->vddg_iod, uv->vddg_iod, 4, "V", "—", layout, PM_M_VDDG_IOD);
     SET_VOLT(w->lbl_vdd_misc, m->vdd_misc);
-    SET_VOLT(w->lbl_mem_vdd,  m->mem_vdd);
-    SET_VOLT(w->lbl_mem_vddq, m->mem_vddq);
-    SET_VOLT(w->lbl_cpu_vddio, m->cpu_vddio);
-    SET_VOLT(w->lbl_mem_vpp,  m->mem_vpp);
+    telemetry_field_number((telemetry_field_t){w->lbl_mem_vdd, "—"}, m->mem_vdd, m->mem_vdd > 0, "%.4fV", PM_CONFIRMED, "Method: sysfs /sys/kernel/aod_voltages/mem_vddio", "Millivolts converted to volts.");
+    telemetry_field_number((telemetry_field_t){w->lbl_mem_vddq, "—"}, m->mem_vddq, m->mem_vddq > 0, "%.4fV", PM_CONFIRMED, "Method: sysfs /sys/kernel/aod_voltages/mem_vddq", "Millivolts converted to volts.");
+    telemetry_field_number((telemetry_field_t){w->lbl_cpu_vddio, "—"}, m->cpu_vddio, m->cpu_vddio > 0, "%.4fV", PM_CONFIRMED, "Method: sysfs /sys/kernel/aod_voltages/cpu_vddio", "Millivolts converted to volts.");
+    telemetry_field_number((telemetry_field_t){w->lbl_mem_vpp, "—"}, m->mem_vpp, m->mem_vpp > 0, "%.4fV", PM_CONFIRMED, "Method: sysfs /sys/kernel/aod_voltages/mem_vpp", "Millivolts converted to volts.");
     set_legacy_value(w->lbl_vcore, m->vcore, uv->vcore, 4, "V", "—", layout, PM_M_VCORE);
     set_legacy_value(w->lbl_ppt, m->ppt_w, uv->ppt_w, 1, "W", "N/A", layout, PM_M_PPT_CURRENT);
 
@@ -2199,12 +2207,11 @@ static void refresh_ui(app_widgets_t *w)
             else
                 set_label_text(w->lbl_core_load[i], "N/A");
             if (i < m->core_clocks_count && m->core_clocks_ghz[i] > 0.0f)
-                set_label_fmt(w->lbl_core_freq[i], "%.0f",
-                              1000.0 * m->core_clocks_ghz[i]);
-            else if (i < m->core_freq_count && m->core_freq_mhz[i] > 0.0f)
-                set_label_fmt(w->lbl_core_freq[i], "%.0f", (double)m->core_freq_mhz[i]);
+                pm_number(w->lbl_core_freq[i], 1000.0 * m->core_clocks_ghz[i], TRUE, "%.0f", layout, PM_M_CORE_CLK);
             else
-                set_label_text(w->lbl_core_freq[i], "N/A");
+                telemetry_field_number((telemetry_field_t){w->lbl_core_freq[i], "N/A"},
+                    m->core_freq_mhz[i], i < m->core_freq_count && m->core_freq_mhz[i] > 0,
+                    "%.0f", PM_CONFIRMED, "Method: sysfs cpufreq scaling_cur_freq", "OS fallback aggregated by physical core.");
             if (i < m->core_voltages_count && m->core_voltages[i] > 0.0f)
                 set_label_fmt(w->lbl_core_volt[i], "%.4fV",
                               (double)m->core_voltages[i]);
@@ -2251,7 +2258,7 @@ static void refresh_ui(app_widgets_t *w)
             size_t used = strlen(tbuf);
             snprintf(tbuf + used, sizeof(tbuf) - used, "IOD: %.1f°C", (double)uv->iod_hotspot_c);
         }
-        char *source = uncertain ? telemetry_pm_provenance(layout, PM_M_IOD_HOTSPOT, FALSE) : NULL;
+        char *source = uncertain ? telemetry_pm_provenance(layout, PM_M_IOD_HOTSPOT, FALSE, TRUE) : NULL;
         telemetry_field_update((telemetry_field_t){w->lbl_tdie, "—"},
             (telemetry_value_t){tbuf, TRUE, uncertain ? PM_CANDIDATE : PM_CONFIRMED,
                 source, "The IOD temperature sensor identity is unresolved."});
@@ -2345,18 +2352,20 @@ static void refresh_ui(app_widgets_t *w)
 
     /* Documented SVI3 rail telemetry, independent of TDC accounting. */
     for (int i = 0; i < 3; i++) {
-        if (m->has_svi3_voltage[i])
-            set_label_fmt(w->lbl_svi3[i][0], "%.3f V", (double)m->svi3_voltage[i]);
-        else set_label_text(w->lbl_svi3[i][0], "N/A");
-        if (m->has_svi3_current[i])
-            set_label_fmt(w->lbl_svi3[i][1], "%.2f A", (double)m->svi3_current[i]);
-        else set_label_text(w->lbl_svi3[i][1], "N/A");
+        const pm_metric_id_t voltage_metric[] = {PM_M_SVI3_VDD_VOLT, PM_M_SVI3_SOC_VOLT, PM_M_SVI3_MISC_VOLT};
+        pm_number(w->lbl_svi3[i][0], m->svi3_voltage[i], m->has_svi3_voltage[i],
+                  "%.3f V", layout, voltage_metric[i]);
+        const pm_metric_id_t current_metric[] = {PM_M_SVI3_VDD_CURR, PM_M_SVI3_SOC_CURR, PM_M_SVI3_MISC_CURR};
+        pm_number(w->lbl_svi3[i][1], m->svi3_current[i], m->has_svi3_current[i],
+                  "%.2f A", layout, current_metric[i]);
         if (m->has_svi3_power[i]) {
-            set_label_fmt(w->lbl_svi3[i][2], "%.1f W", (double)m->svi3_power[i]);
-            gtk_widget_set_tooltip_text(w->lbl_svi3[i][2], "Native SMU rail power");
+            const pm_metric_id_t power_metric[] = {PM_M_SVI3_VDD_POWER, PM_M_SVI3_SOC_POWER, PM_M_SVI3_MISC_POWER};
+            pm_number(w->lbl_svi3[i][2], m->svi3_power[i], TRUE, "%.1f W", layout, power_metric[i]);
         } else if (m->has_svi3_voltage[i] && m->has_svi3_current[i]) {
-            set_label_fmt(w->lbl_svi3[i][2], "%.1f W", (double)m->svi3_voltage[i] * m->svi3_current[i]);
-            gtk_widget_set_tooltip_text(w->lbl_svi3[i][2], "Estimated power: voltage × current");
+            telemetry_field_number((telemetry_field_t){w->lbl_svi3[i][2], "N/A"},
+                (double)m->svi3_voltage[i] * m->svi3_current[i], TRUE, "%.1f W",
+                PM_CONFIRMED, "Method: calculation from PM table SVI3 voltage and current",
+                "Estimated power = voltage × current; not a native power measurement.");
         } else {
             set_label_text(w->lbl_svi3[i][2], "N/A");
             gtk_widget_set_tooltip_text(w->lbl_svi3[i][2], NULL);
@@ -2394,7 +2403,7 @@ static void refresh_ui(app_widgets_t *w)
             if (uv->core_temps_c[i] > 0)
                 g_string_append_printf(slots, " %.1f C", uv->core_temps_c[i]);
         }
-        char *source = n > 0 ? telemetry_pm_provenance(layout, PM_M_CORE_TEMP, TRUE) : NULL;
+        char *source = n > 0 ? telemetry_pm_provenance(layout, PM_M_CORE_TEMP, TRUE, TRUE) : NULL;
         telemetry_field_update((telemetry_field_t){w->lbl_unverified_slots, "N/A"},
             (telemetry_value_t){slots->str, n > 0, PM_CANDIDATE, source,
                 "Raw slot order is not verified against Linux physical core IDs."});
@@ -2452,6 +2461,7 @@ static void on_developer_toggled(GSimpleAction *action, GVariant *value, gpointe
     app_widgets_t *w = g_object_get_data(G_OBJECT(data), "app-widgets");
     if (!value || !developer_page) return;
     developer_enabled = g_variant_get_boolean(value);
+    telemetry_field_set_debug(developer_enabled);
     gtk_widget_set_visible(developer_page, developer_enabled);
     g_simple_action_set_state(action, value);
     if (!developer_config_save(developer_enabled))
@@ -2461,6 +2471,8 @@ static void on_developer_toggled(GSimpleAction *action, GVariant *value, gpointe
         refresh_ccd_research(w);
         refresh_scalar_research(w);
         refresh_cpu_fused(w);
+        refresh_pbo_getters(w);
+        refresh_ui(w);
     }
     refresh_developer();
 }

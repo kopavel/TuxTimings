@@ -980,16 +980,19 @@ static void refresh_ccd_research(app_widgets_t *w)
 static void refresh_pbo_candidates(app_widgets_t *w)
 {
     if (!w->pbo_candidates_box) return;
-    gtk_widget_set_visible(w->pbo_candidates_box, developer_enabled);
-    if (!developer_enabled) return;
     pbo_candidates_t data;
     backend_read_pbo_candidates(&data);
+    gboolean any = FALSE;
     for (int i = 0; i < 2; i++) {
-        if (data.valid[i])
-            set_label_fmt(w->lbl_pbo_candidate[i], "%.0f MHz", 1000.0 * data.word[i]);
-        else
+        /* Raw research words stay in Developer Mode; only plausible
+         * frequency hypotheses are displayed in the normal PBO panel. */
+        if (data.valid[i] && data.word[i] >= 1.0f && data.word[i] <= 10.0f) {
+            set_label_fmt(w->lbl_pbo_candidate[i], "%.0f MHz *", 1000.0 * data.word[i]);
+            any = TRUE;
+        } else
             set_label_text(w->lbl_pbo_candidate[i], "N/A");
     }
+    gtk_widget_set_visible(w->pbo_candidates_box, any);
 }
 
 /* All three GETs are validated on the exact supported layout.
@@ -1213,7 +1216,7 @@ static GtkWidget *build_pbo_tab(app_widgets_t *w)
     gtk_label_set_wrap(GTK_LABEL(candidate_note), TRUE);
     gtk_box_append(GTK_BOX(w->pbo_candidates_box), candidate_note);
     gtk_box_append(GTK_BOX(right), w->pbo_candidates_box);
-    gtk_widget_set_visible(w->pbo_candidates_box, developer_enabled);
+    gtk_widget_set_visible(w->pbo_candidates_box, FALSE);
     gtk_box_append(GTK_BOX(top), right);
 
     return make_scrollable_page(vbox);
@@ -2360,6 +2363,8 @@ static void refresh_ui(app_widgets_t *w)
         }
         if (m->has_svi3_temp[i])
             set_label_fmt(w->lbl_svi3[i][3], "%.0f°C", (double)m->svi3_temp[i]);
+        else if (uv->has_svi3_temp[i])
+            set_label_fmt(w->lbl_svi3[i][3], "%.0f°C *", (double)uv->svi3_temp[i]);
         else set_label_text(w->lbl_svi3[i][3], "N/A");
     }
 
@@ -2992,7 +2997,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     gtk_widget_set_visible(developer_page, developer_enabled);
 
     gtk_box_append(GTK_BOX(main_box), notebook);
-    GtkWidget *legend = make_label("* Unverified legacy PM table mapping.", "footer-muted");
+    GtkWidget *legend = make_label("* Unverified PM table mapping or candidate.", "footer-muted");
     gtk_label_set_wrap(GTK_LABEL(legend), TRUE);
     gtk_box_append(GTK_BOX(main_box), legend);
 

@@ -667,6 +667,30 @@ static void test_pm_unverified_legacy(void)
     EXPECT(!uv.has_iod_hotspot, "Raphael single-CCD Tctl is not IOD");
     pm_table_read_unverified(0x123456, t, 426, &uv);
     EXPECT(uv.vddp == 0.0f && uv.vid == 0.0f, "unverified unknown table");
+
+    /* Named VRM temperature candidates are display-only, just like
+     * legacy voltages. Confirmed/documented rails retain priority. */
+    float rail_table[613] = {0};
+    rail_table[52] = 45.0f; rail_table[57] = 46.0f; rail_table[62] = 47.0f;
+    pm_table_read(0x620205, rail_table, 613, 16, &normal);
+    pm_table_read_unverified(0x620205, rail_table, 613, &uv);
+    EXPECT(normal.has_svi3_temp[0] && normal.svi3_temp[0] == 45.0f, "documented VDD VRM temperature");
+    EXPECT(normal.has_svi3_temp[1] && normal.svi3_temp[1] == 46.0f, "documented SOC VRM temperature");
+    EXPECT(!normal.has_svi3_temp[2] && uv.has_svi3_temp[2] && uv.svi3_temp[2] == 47.0f, "MISC VRM temperature display-only");
+    EXPECT(!uv.has_svi3_temp[0] && !uv.has_svi3_temp[1], "documented rail temperatures not duplicated");
+    pm_table_read_unverified(0x620205, rail_table, 62, &uv);
+    EXPECT(!uv.has_svi3_temp[2], "MISC VRM candidate bounds");
+    rail_table[62] = 200.0f;
+    pm_table_read_unverified(0x620205, rail_table, 613, &uv);
+    EXPECT(!uv.has_svi3_temp[2], "MISC VRM candidate plausibility");
+
+    memset(rail_table, 0, sizeof(rail_table));
+    rail_table[50] = 40.0f; rail_table[55] = 41.0f; rail_table[60] = 42.0f;
+    pm_table_read(0x540104, rail_table, 426, 8, &normal);
+    pm_table_read_unverified(0x540104, rail_table, 426, &uv);
+    for (int i = 0; i < 3; i++)
+        EXPECT(!normal.has_svi3_temp[i] && uv.has_svi3_temp[i] &&
+               uv.svi3_temp[i] == 40.0f + i, "Raphael VRM temperature %d display-only", i);
 }
 
 /* Baseline: upstream ffd12bf Linux/src/pm_table.c, all 15 explicit versions.

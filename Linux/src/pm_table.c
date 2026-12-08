@@ -209,6 +209,7 @@ static void apply_scalar(smu_metrics_t *m, uint16_t metric, float v)
     case PM_M_SVI3_SOC_POWER: m->svi3_power[1] = v; m->has_svi3_power[1] = true; break;
     case PM_M_SVI3_SOC_TEMP: m->svi3_temp[1] = v; m->has_svi3_temp[1] = true; break;
     case PM_M_SVI3_MISC_POWER: m->svi3_power[2] = v; m->has_svi3_power[2] = true; break;
+    case PM_M_SVI3_MISC_TEMP: m->svi3_temp[2] = v; m->has_svi3_temp[2] = true; break;
     default: break; /* Remaining powers, FIT etc.: debug-table only */
     }
 }
@@ -377,7 +378,8 @@ void pm_table_read_unverified(uint32_t version, const float *table, int count,
         switch (f->metric) {
         case PM_M_PPT_CURRENT: case PM_M_VID_AGG: case PM_M_VSOC:
         case PM_M_VDDP: case PM_M_UCLK: case PM_M_MCLK: case PM_M_IOD_HOTSPOT:
-        case PM_M_VCORE: case PM_M_VDDG_IOD: case PM_M_VDDG_CCD: {
+        case PM_M_VCORE: case PM_M_VDDG_IOD: case PM_M_VDDG_CCD:
+        case PM_M_SVI3_VDD_TEMP: case PM_M_SVI3_SOC_TEMP: case PM_M_SVI3_MISC_TEMP: {
             float v = table[f->index] * f->scale;
             if (scalar_ok(f->metric, v)) apply_scalar(out, f->metric, v);
             break;

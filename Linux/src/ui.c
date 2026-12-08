@@ -327,6 +327,11 @@ static int research_group(const pm_field_t *f)
 
 static gboolean research_scalar(const pm_field_t *f)
 {
+    /* VRM temperature candidates now have dedicated SVI3 cells. */
+    if (f->metric == PM_M_SVI3_VDD_TEMP ||
+        f->metric == PM_M_SVI3_SOC_TEMP ||
+        f->metric == PM_M_SVI3_MISC_TEMP)
+        return FALSE;
     return f->count == 1 && (f->confidence == PM_CANDIDATE ||
                              f->confidence == PM_CONFLICTED);
 }
@@ -945,10 +950,6 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
             }
         }
         gtk_box_append(GTK_BOX(w->ccd_research_box), research);
-        GtkWidget *misc = gtk_grid_new();
-        grid_row(misc, 0, "PM[62] (MISC temp?):", &w->lbl_misc_temp_candidate);
-        gtk_label_set_xalign(GTK_LABEL(w->lbl_misc_temp_candidate), 1.0f);
-        gtk_box_append(GTK_BOX(w->ccd_research_box), misc);
         gtk_box_append(GTK_BOX(temp_box), w->ccd_research_box);
         gtk_widget_set_visible(w->ccd_research_box, developer_enabled);
     }
@@ -972,9 +973,6 @@ static void refresh_ccd_research(app_widgets_t *w)
                 set_label_fmt(w->lbl_ccd_research[i][j], "%.6g", (double)x.research[i][j]);
             else set_label_text(w->lbl_ccd_research[i][j], "N/A");
         }
-    if (x.misc_temp_valid)
-        set_label_fmt(w->lbl_misc_temp_candidate, "%.6g", (double)x.misc_temp);
-    else set_label_text(w->lbl_misc_temp_candidate, "N/A");
 }
 
 static void refresh_pbo_candidates(app_widgets_t *w)

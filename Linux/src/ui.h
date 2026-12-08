@@ -108,7 +108,7 @@ typedef struct {
     GtkWidget *lbl_config_fmax;
     GtkWidget *pbo_candidates_box, *lbl_pbo_candidate[2];
     GtkWidget *ccd_telemetry_box, *lbl_ccd_telemetry[5][2];
-    GtkWidget *ccd_research_box, *lbl_ccd_research[5][2], *lbl_misc_temp_candidate;
+    GtkWidget *ccd_research_box, *lbl_ccd_research[5][2];
     GtkWidget *lbl_pbo_scalar, *lbl_pbo_smu_fmax, *lbl_curve_shaper[5][3];
 
     /* Benchmark tab — RAM */

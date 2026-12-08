@@ -618,6 +618,10 @@ static void test_pm_unverified_legacy(void)
     EXPECT(normal.vid == 0.0f && fabsf(uv.vid - 1.2f) < 0.001f, "legacy VID explicitly unverified");
     pm_table_read_unverified(0x540104, t, 100, &uv);
     EXPECT(uv.vddp == 0.0f && uv.vid == 0.0f, "unverified bounds");
+    t[177] = 1.1f; t[183] = 45.0f;
+    pm_table_read_unverified(0x380904, t, 426, &uv);
+    EXPECT(uv.core_voltages_count > 0 && fabsf(uv.core_voltages[0]-1.1f)<0.001f, "legacy raw voltage lane");
+    EXPECT(uv.core_temps_count > 0 && fabsf(uv.core_temps_c[0]-45.0f)<0.001f, "legacy raw temperature lane");
     pm_table_read_unverified(0x123456, t, 426, &uv);
     EXPECT(uv.vddp == 0.0f && uv.vid == 0.0f, "unverified unknown table");
 }

@@ -361,9 +361,31 @@ void pm_table_read_unverified(uint32_t version, const float *table, int count,
     if (!L || !table || count <= 0) return;
     for (size_t i = 0; i < L->field_count; i++) {
         const pm_field_t *f = &L->fields[i];
-        if (f->count != 1 || f->index >= (uint32_t)count ||
+        if (f->index >= (uint32_t)count ||
             (f->confidence != PM_CANDIDATE && f->confidence != PM_CONFLICTED))
             continue;
+        if (f->count > 1) {
+            /* Legacy Vermeer arrays have unresolved fused-slot topology.
+             * Preserve raw lane order, never label these as Linux cores. */
+            if (version != 0x380804 && version != 0x380805 && version != 0x380904)
+                continue;
+            float *dst = NULL;
+            int *n = NULL;
+            if (f->metric == PM_M_CORE_VOLTAGE) {
+                dst = out->core_voltages; n = &out->core_voltages_count;
+            } else if (f->metric == PM_M_CORE_TEMP) {
+                dst = out->core_temps_c; n = &out->core_temps_count;
+            }
+            if (!dst) continue;
+            for (int j = 0; j < f->count && j < MAX_CORES; j++) {
+                float v = slot_lane(table, count, f->index + j * f->stride) * f->scale;
+                if (lane_ok(f->metric, v) && v > 0) {
+                    dst[j] = v;
+                    *n = j + 1;
+                }
+            }
+            continue;
+        }
         /* Prefer the original TuxTimings mapping where alternatives exist. */
         if (f->metric == PM_M_VDDP && version == 0x540104 && f->index != 269)
             continue;

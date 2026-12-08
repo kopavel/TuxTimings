@@ -799,9 +799,13 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
         }
         w->cpu_core_volt_rows = 0;
         gtk_box_append(GTK_BOX(core_box), g);
+        w->lbl_unverified_slots = make_label("", "label");
+        gtk_label_set_wrap(GTK_LABEL(w->lbl_unverified_slots), TRUE);
+        gtk_widget_set_visible(w->lbl_unverified_slots, FALSE);
+        gtk_box_append(GTK_BOX(core_box), w->lbl_unverified_slots);
         /* per-column legend, one bullet per row (not one text block) */
         static const char *bullets[] = {
-            "• OS T0/T1 — Linux logical CPU load; MHz — SMU clock",
+            "• OS T0/T1 — Linux logical CPU load; MHz — SMU or cpufreq",
             "• V, W — per-core voltage and power from the SMU PM table",
             "• C0% — silicon-measured core-awake share (not OS load)",
             "• CC6% — core deep-sleep share; C0+CC1+CC6 ~= 100%",
@@ -2361,6 +2365,23 @@ static void refresh_ui(app_widgets_t *w)
             snprintf(buf, sizeof(buf),
                      "N/A — no kernel interface for this board's fan controller (EC-only)");
         set_label_text(w->lbl_fans, buf);
+    }
+
+    /* Show legacy arrays separately: slot order is not physical core order. */
+    {
+        GString *slots = g_string_new("Unverified PM slots (not Linux core IDs):");
+        int n = MAX(uv->core_voltages_count, uv->core_temps_count);
+        for (int i = 0; i < n; i++) {
+            if (uv->core_voltages[i] <= 0 && uv->core_temps_c[i] <= 0) continue;
+            g_string_append_printf(slots, "\nSlot %d:", i);
+            if (uv->core_voltages[i] > 0)
+                g_string_append_printf(slots, " %.4f V", uv->core_voltages[i]);
+            if (uv->core_temps_c[i] > 0)
+                g_string_append_printf(slots, " %.1f C", uv->core_temps_c[i]);
+        }
+        set_label_text(w->lbl_unverified_slots, slots->str);
+        gtk_widget_set_visible(w->lbl_unverified_slots, n > 0);
+        g_string_free(slots, TRUE);
     }
 
     /* SPD page (static data — updates only when pairing changes) */

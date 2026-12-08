@@ -351,6 +351,34 @@ void pm_table_read(uint32_t version, const float *table, int count,
     pm_table_decode(version, table, count, physical_cores, out, NULL);
 }
 
+/* Display-only legacy scalar readings. Never feed these into normal
+ * metrics, derived limits, clock calculations or hardware decisions. */
+void pm_table_read_unverified(uint32_t version, const float *table, int count,
+                              smu_metrics_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    const pm_layout_t *L = pm_layout_lookup(version);
+    if (!L || !table || count <= 0) return;
+    for (size_t i = 0; i < L->field_count; i++) {
+        const pm_field_t *f = &L->fields[i];
+        if (f->count != 1 || f->index >= (uint32_t)count ||
+            (f->confidence != PM_CANDIDATE && f->confidence != PM_CONFLICTED))
+            continue;
+        /* Prefer the original TuxTimings mapping where alternatives exist. */
+        if (f->metric == PM_M_VDDP && version == 0x540104 && f->index != 269)
+            continue;
+        switch (f->metric) {
+        case PM_M_PPT_CURRENT: case PM_M_VID_AGG: case PM_M_VSOC:
+        case PM_M_VDDP: case PM_M_UCLK: case PM_M_MCLK: case PM_M_IOD_HOTSPOT: {
+            float v = table[f->index] * f->scale;
+            if (scalar_ok(f->metric, v)) apply_scalar(out, f->metric, v);
+            break;
+        }
+        default: break;
+        }
+    }
+}
+
 /* ── debug emission ──────────────────────────────────────────────────── */
 
 static void fmt_scalar(pm_out_fn out, void *ctx, const pm_field_t *f,

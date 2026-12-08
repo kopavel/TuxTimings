@@ -198,6 +198,8 @@ static const pm_field_t gnr621102_fields[] = {
  * ───────────────────────────────────────────────────────────────────── */
 
 #define RAPHAEL_GLOBALS \
+    F0(PM_M_PPT_CURRENT, 3, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX), \
+    F0(PM_M_VID_AGG, 275, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX), \
     F0(PM_M_FCLK, 70, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x118); " SRC_TX), \
     F0C(PM_M_VSOC, 82, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX, \
         "ZS VDDCR_SOC=0xD0/52 (SVI3 measured rail); author used 82"), \
@@ -253,6 +255,7 @@ static const pm_field_t raphael_single_fields[] = {
 
 static const pm_field_t raphael_540104_fields[] = {
     /* Exact 426-word Raphael layout; two completed 7700 workload sweeps. */
+    F0(PM_M_VID_AGG, 275, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX),
     F0(PM_M_FCLK, 70, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
     F0C(PM_M_VSOC, 52, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS,
         "measured SVI3 SoC rail; 82 is the setpoint-like value"),

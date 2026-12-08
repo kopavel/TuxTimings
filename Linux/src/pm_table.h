@@ -41,4 +41,7 @@ void pm_report_emit(pm_out_fn out, void *ctx, uint32_t version,
 void pm_debug_emit_unverified(pm_out_fn out, void *ctx, uint32_t version,
                               const float *table, int count, int physical_cores);
 
+void pm_table_read_unverified(uint32_t version, const float *table, int count,
+                              smu_metrics_t *out);
+
 #endif

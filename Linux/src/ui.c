@@ -1,6 +1,8 @@
 #include "ui.h"
 #include "backend.h"
 #include "pm_layouts.h"
+#include "ui_field.h"
+#include <stdlib.h>
 #include <math.h>
 #include "bench.h"
 #include "pi_bench.h"
@@ -389,19 +391,19 @@ static void refresh_scalar_research(app_widgets_t *w)
             snprintf(name, sizeof(name), "%s [%u]?", pm_metric_name(f->metric), f->index);
             grid_row(grid, row, name, &value);
             gtk_label_set_xalign(GTK_LABEL(value), 1.0f);
-            char *tip = g_strdup_printf("PM[%u] — %s\n%s\n%s",
-                f->index, pm_confidence_name(f->confidence),
-                f->source ? f->source : "", f->conflict ? f->conflict : "");
-            gtk_widget_set_tooltip_text(value, tip);
-            g_free(tip);
         } else {
             value = gtk_grid_get_child_at(GTK_GRID(grid), 1, row);
         }
-        if (table && f->index < (uint32_t)count &&
-            isfinite(table[f->index] * f->scale))
-            set_label_fmt(value, "%.4g %s (?)", (double)(table[f->index] * f->scale),
-                          pm_unit_name(f->unit));
-        else set_label_text(value, "N/A");
+        gboolean valid = table && f->index < (uint32_t)count &&
+                         isfinite(table[f->index] * f->scale);
+        char *formatted = valid ? g_strdup_printf("%.4g %s",
+            (double)(table[f->index] * f->scale), pm_unit_name(f->unit)) : NULL;
+        char *source = g_strdup_printf("PM table 0x%08X, PM[%u]; %s",
+            version, (unsigned)f->index, f->source ? f->source : "source not documented");
+        telemetry_field_update((telemetry_field_t){value, "N/A"},
+            (telemetry_value_t){formatted, valid, f->confidence, source, f->conflict});
+        g_free(formatted);
+        g_free(source);
     }
     for (int g = 0; g < RESEARCH_GROUPS; g++)
         gtk_widget_set_visible(w->research_box[g], rows[g] > 0);
@@ -969,9 +971,11 @@ static void refresh_ccd_research(app_widgets_t *w)
     backend_read_pbo_candidates(&x);
     for (int i = 0; i < 5; i++)
         for (int j = 0; j < 2; j++) {
-            if (x.research_valid[i][j])
-                set_label_fmt(w->lbl_ccd_research[i][j], "%.6g", (double)x.research[i][j]);
-            else set_label_text(w->lbl_ccd_research[i][j], "N/A");
+            char *source = g_strdup_printf("PM table 0x620205, PM[%d]; local PM Profiler", 599 + 2*i + j);
+            telemetry_field_number((telemetry_field_t){w->lbl_ccd_research[i][j], "N/A"},
+                x.research[i][j], x.research_valid[i][j], "%.6g", PM_CANDIDATE, source,
+                "Raw research word; meaning and units are unresolved.");
+            g_free(source);
         }
 }
 
@@ -984,11 +988,13 @@ static void refresh_pbo_candidates(app_widgets_t *w)
     for (int i = 0; i < 2; i++) {
         /* Raw research words stay in Developer Mode; only plausible
          * frequency hypotheses are displayed in the normal PBO panel. */
-        if (data.valid[i] && data.word[i] >= 1.0f && data.word[i] <= 10.0f) {
-            set_label_fmt(w->lbl_pbo_candidate[i], "%.0f MHz *", 1000.0 * data.word[i]);
-            any = TRUE;
-        } else
-            set_label_text(w->lbl_pbo_candidate[i], "N/A");
+        gboolean valid = data.valid[i] && data.word[i] >= 1.0f && data.word[i] <= 10.0f;
+        char *source = g_strdup_printf("PM table 0x620205, PM[%d]; local Granite Ridge PM Profiler", 609 + i);
+        telemetry_field_number((telemetry_field_t){w->lbl_pbo_candidate[i], "N/A"},
+            1000.0 * data.word[i], valid, "%.0f MHz", PM_CANDIDATE, source,
+            "Possible CCD boost ceiling; raw word assumed to represent GHz.");
+        g_free(source);
+        any |= valid;
     }
     gtk_widget_set_visible(w->pbo_candidates_box, any);
 }
@@ -1033,14 +1039,14 @@ static void refresh_cpu_fused(app_widgets_t *w)
     }
     /* SoC TDC and its mA scaling are unverified; display only. */
     if (x.received[2] && x.raw[2][0] > 0 && x.raw[2][0] <= 2000000u) {
-        set_label_fmt(w->lbl_soc_fused, "%.3g A *", x.raw[2][0] / 1000.0);
         char raw[96];
-        snprintf(raw, sizeof(raw), "Unverified SoC TDC; assumed mA: RSMU 0xD9 = %u (0x%08X)",
-                 x.raw[2][0], x.raw[2][0]);
-        gtk_widget_set_tooltip_text(w->lbl_soc_fused, raw);
+        snprintf(raw, sizeof(raw), "RSMU 0xD9 = %u (0x%08X)", x.raw[2][0], x.raw[2][0]);
+        telemetry_field_number((telemetry_field_t){w->lbl_soc_fused, "N/A"},
+            x.raw[2][0] / 1000.0, TRUE, "%.3g A", PM_CANDIDATE, raw,
+            "Possible SoC fused TDC; raw units assumed to be mA.");
     } else {
-        set_label_text(w->lbl_soc_fused, "N/A");
-        gtk_widget_set_tooltip_text(w->lbl_soc_fused, NULL);
+        telemetry_field_update((telemetry_field_t){w->lbl_soc_fused, "N/A"},
+            (telemetry_value_t){.available = FALSE});
     }
 }
 
@@ -1814,16 +1820,21 @@ static void spd_update_for_module(app_widgets_t *w)
 
 /* ── Refresh data → UI ──────────────────────────────────────────────── */
 
-/* Legacy readings are display-only; keep the trusted value when available. */
+/* Adapter for the existing decoder's trusted/unverified metric pair. */
 static void set_legacy_value(GtkWidget *label, float value, float legacy,
-                             int precision, const char *unit, const char *missing)
+                             int precision, const char *unit, const char *missing,
+                             const pm_layout_t *layout, pm_metric_id_t metric)
 {
-    if (value > 0)
-        set_label_fmt(label, "%.*f%s", precision, (double)value, unit);
-    else if (legacy > 0)
-        set_label_fmt(label, "%.*f%s *", precision, (double)legacy, unit);
-    else
-        set_label_text(label, missing);
+    gboolean uncertain = value <= 0 && legacy > 0;
+    char *source = uncertain ? telemetry_pm_provenance(layout, metric, FALSE) : NULL;
+    char *formatted = g_strdup_printf("%.*f%s", precision,
+                                       (double)(uncertain ? legacy : value), unit);
+    telemetry_field_update((telemetry_field_t){label, missing},
+        (telemetry_value_t){formatted, value > 0 || uncertain,
+            uncertain ? PM_CANDIDATE : PM_CONFIRMED, source,
+            "Legacy or candidate interpretation; not independently verified."});
+    g_free(formatted);
+    g_free(source);
 }
 
 static void refresh_ui(app_widgets_t *w)
@@ -1832,6 +1843,8 @@ static void refresh_ui(app_widgets_t *w)
     const system_summary_t *s = &w->summary;
     const smu_metrics_t *m = &s->metrics;
     const smu_metrics_t *uv = &s->unverified;
+    const char *pm_hex = strstr(s->cpu.pm_table_version, "0x");
+    const pm_layout_t *layout = pm_hex ? pm_layout_lookup((uint32_t)strtoul(pm_hex, NULL, 16)) : NULL;
 
     const dram_channel_t *d = cur_channel(w);
     if (d) {
@@ -1877,9 +1890,9 @@ static void refresh_ui(app_widgets_t *w)
         set_label_fmt(w->lbl_speed, "%.0f MT/s", s->memory.frequency);
     else
         set_label_text(w->lbl_speed, "—");
-    set_legacy_value(w->lbl_mclk, m->mclk_mhz, uv->mclk_mhz, 0, " MHz", "N/A");
+    set_legacy_value(w->lbl_mclk, m->mclk_mhz, uv->mclk_mhz, 0, " MHz", "N/A", layout, PM_M_MCLK);
     set_label_fmt(w->lbl_fclk, "%.0f MHz", m->fclk_mhz);
-    set_legacy_value(w->lbl_uclk, m->uclk_mhz, uv->uclk_mhz, 0, " MHz", "N/A");
+    set_legacy_value(w->lbl_uclk, m->uclk_mhz, uv->uclk_mhz, 0, " MHz", "N/A", layout, PM_M_UCLK);
     set_label_fmt(w->lbl_bclk, "%.1f MHz", m->bclk_mhz);
     set_label_text(w->lbl_gdm, d ? (d->t.gdm_enabled ? "True" : "False") : "N/A");
     set_label_text(w->lbl_powerdown, d ? (d->t.power_down_enabled ? "True" : "False") : "N/A");
@@ -1912,17 +1925,17 @@ static void refresh_ui(app_widgets_t *w)
     ((val) > 0 ? set_label_fmt((lbl), "%.4fV", (val)) : set_label_text((lbl), "—"))
 
     /* Voltages */
-    set_legacy_value(w->lbl_vsoc, m->vsoc, uv->vsoc, 4, "V", "—");
-    set_legacy_value(w->lbl_vddp, m->vddp, uv->vddp, 4, "V", "—");
-    set_legacy_value(w->lbl_vddg_ccd, m->vddg_ccd, uv->vddg_ccd, 4, "V", "—");
-    set_legacy_value(w->lbl_vddg_iod, m->vddg_iod, uv->vddg_iod, 4, "V", "—");
+    set_legacy_value(w->lbl_vsoc, m->vsoc, uv->vsoc, 4, "V", "—", layout, PM_M_VSOC);
+    set_legacy_value(w->lbl_vddp, m->vddp, uv->vddp, 4, "V", "—", layout, PM_M_VDDP);
+    set_legacy_value(w->lbl_vddg_ccd, m->vddg_ccd, uv->vddg_ccd, 4, "V", "—", layout, PM_M_VDDG_CCD);
+    set_legacy_value(w->lbl_vddg_iod, m->vddg_iod, uv->vddg_iod, 4, "V", "—", layout, PM_M_VDDG_IOD);
     SET_VOLT(w->lbl_vdd_misc, m->vdd_misc);
     SET_VOLT(w->lbl_mem_vdd,  m->mem_vdd);
     SET_VOLT(w->lbl_mem_vddq, m->mem_vddq);
     SET_VOLT(w->lbl_cpu_vddio, m->cpu_vddio);
     SET_VOLT(w->lbl_mem_vpp,  m->mem_vpp);
-    set_legacy_value(w->lbl_vcore, m->vcore, uv->vcore, 4, "V", "—");
-    set_legacy_value(w->lbl_ppt, m->ppt_w, uv->ppt_w, 1, "W", "N/A");
+    set_legacy_value(w->lbl_vcore, m->vcore, uv->vcore, 4, "V", "—", layout, PM_M_VCORE);
+    set_legacy_value(w->lbl_ppt, m->ppt_w, uv->ppt_w, 1, "W", "N/A", layout, PM_M_PPT_CURRENT);
 
     /* Primary timings (selected UMC channel) */
     set_u(w->lbl_tcl, d, d ? d->t.tcl : 0);
@@ -2154,7 +2167,7 @@ static void refresh_ui(app_widgets_t *w)
     set_label_text(w->lbl_footer_type, mem_str);
 
     /* CPU tab — VID + ONE merged per-core table (all cells N/A-safe) */
-    set_legacy_value(w->lbl_vid, m->vid, uv->vid, 4, "V", "—");
+    set_legacy_value(w->lbl_vid, m->vid, uv->vid, 4, "V", "—", layout, PM_M_VID_AGG);
     {
         int cnt = m->core_temps_count;
         if (m->core_usage_count    > cnt) cnt = m->core_usage_count;
@@ -2227,25 +2240,33 @@ static void refresh_ui(app_widgets_t *w)
         if (m->has_tccd1)       toff += snprintf(tbuf+toff, sizeof(tbuf)-toff, "Tccd1: %.1f\xC2\xB0""C  ", m->tccd1_c);
         if (m->has_tccd2)       toff += snprintf(tbuf+toff, sizeof(tbuf)-toff, "Tccd2: %.1f\xC2\xB0""C  ", m->tccd2_c);
         if (m->has_iod_hotspot) toff += snprintf(tbuf+toff, sizeof(tbuf)-toff, "IOD: %.1f\xC2\xB0""C  ", m->iod_hotspot_c);
-        else if (uv->has_iod_hotspot) toff += snprintf(tbuf+toff, sizeof(tbuf)-toff, "IOD: %.1f\xC2\xB0""C *  ", uv->iod_hotspot_c);
         for (int c = 0; c < 2; c++)
             if (m->has_ccd_local[c])
                 toff += snprintf(tbuf+toff, sizeof(tbuf)-toff, "CCD%d Local: %.1f\xC2\xB0""C  ", c+1, m->ccd_local_c[c]);
         if (toff == 0) snprintf(tbuf, sizeof(tbuf), "—");
-        set_label_text(w->lbl_tdie, tbuf);
+        gboolean uncertain = !m->has_iod_hotspot && uv->has_iod_hotspot;
+        if (uncertain) {
+            /* Place IOD last so the renderer's marker refers to it. */
+            if (toff == 0) tbuf[0] = '\0';
+            size_t used = strlen(tbuf);
+            snprintf(tbuf + used, sizeof(tbuf) - used, "IOD: %.1f°C", (double)uv->iod_hotspot_c);
+        }
+        char *source = uncertain ? telemetry_pm_provenance(layout, PM_M_IOD_HOTSPOT, FALSE) : NULL;
+        telemetry_field_update((telemetry_field_t){w->lbl_tdie, "—"},
+            (telemetry_value_t){tbuf, TRUE, uncertain ? PM_CANDIDATE : PM_CONFIRMED,
+                source, "The IOD temperature sensor identity is unresolved."});
+        g_free(source);
     }
 
     /* CPU tab — PBO / power limits: current and configured limit. */
     {
         char cur[32], lim[32];
 
-        if (m->ppt_w > 0.0f)    snprintf(cur, sizeof(cur), "%.1fW", (double)m->ppt_w);
-        else if (uv->ppt_w > 0.0f) snprintf(cur, sizeof(cur), "%.1fW *", (double)uv->ppt_w);
-        else                    snprintf(cur, sizeof(cur), "N/A");
+        set_legacy_value(w->lbl_pbo_ppt, m->ppt_w, uv->ppt_w, 1, "W", "N/A",
+                         layout, PM_M_PPT_CURRENT);
         if (m->has_ppt_limit) {
             snprintf(lim, sizeof(lim), "%.0fW", (double)m->ppt_limit_w);
         } else snprintf(lim, sizeof(lim), "N/A");
-        set_label_text(w->lbl_pbo_ppt, cur);
         set_label_text(w->lbl_cpu_limit[0], lim);
 
         if (m->has_tdc_current) snprintf(cur, sizeof(cur), "%.2fA", (double)m->tdc_current_a);
@@ -2340,11 +2361,13 @@ static void refresh_ui(app_widgets_t *w)
             set_label_text(w->lbl_svi3[i][2], "N/A");
             gtk_widget_set_tooltip_text(w->lbl_svi3[i][2], NULL);
         }
-        if (m->has_svi3_temp[i])
-            set_label_fmt(w->lbl_svi3[i][3], "%.0f°C", (double)m->svi3_temp[i]);
-        else if (uv->has_svi3_temp[i])
-            set_label_fmt(w->lbl_svi3[i][3], "%.0f°C *", (double)uv->svi3_temp[i]);
-        else set_label_text(w->lbl_svi3[i][3], "N/A");
+        const pm_metric_id_t temp_metric[] = {
+            PM_M_SVI3_VDD_TEMP, PM_M_SVI3_SOC_TEMP, PM_M_SVI3_MISC_TEMP
+        };
+        set_legacy_value(w->lbl_svi3[i][3],
+                         m->has_svi3_temp[i] ? m->svi3_temp[i] : 0,
+                         uv->has_svi3_temp[i] ? uv->svi3_temp[i] : 0,
+                         0, "°C", "N/A", layout, temp_metric[i]);
     }
 
     /* Fans */
@@ -2361,7 +2384,7 @@ static void refresh_ui(app_widgets_t *w)
 
     /* Show legacy arrays separately: slot order is not physical core order. */
     {
-        GString *slots = g_string_new("PM slots * (not Linux core IDs):");
+        GString *slots = g_string_new("PM slots (not Linux core IDs):");
         int n = MAX(uv->core_voltages_count, uv->core_temps_count);
         for (int i = 0; i < n; i++) {
             if (uv->core_voltages[i] <= 0 && uv->core_temps_c[i] <= 0) continue;
@@ -2371,7 +2394,11 @@ static void refresh_ui(app_widgets_t *w)
             if (uv->core_temps_c[i] > 0)
                 g_string_append_printf(slots, " %.1f C", uv->core_temps_c[i]);
         }
-        set_label_text(w->lbl_unverified_slots, slots->str);
+        char *source = n > 0 ? telemetry_pm_provenance(layout, PM_M_CORE_TEMP, TRUE) : NULL;
+        telemetry_field_update((telemetry_field_t){w->lbl_unverified_slots, "N/A"},
+            (telemetry_value_t){slots->str, n > 0, PM_CANDIDATE, source,
+                "Raw slot order is not verified against Linux physical core IDs."});
+        g_free(source);
         gtk_widget_set_visible(w->lbl_unverified_slots, n > 0);
         g_string_free(slots, TRUE);
     }

@@ -410,16 +410,24 @@ static void test_pm_gnr620105_single(void)
         t[317 + i] = 40.0f + i;          /* temp     */
         t[325 + i] = 3.6f + 0.05f * i;   /* clock    */
         t[333 + i] = 0.2f + 0.05f * i;   /* power    */
-        t[341 + i] = 1.0f;               /* C0 — conflicted: must NOT decode */
-        t[349 + i] = 1.0f;               /* CC1 — conflicted */
-        t[357 + i] = 98.0f;              /* CC6 — conflicted */
+        t[341 + i] = 8.0f;               /* C0 */
+        t[349 + i] = 92.0f;              /* documented complement */
+        t[357 + i] = 16.0f;              /* provisional overlapping block */
     }
     const pm_layout_t *L = pm_table_decode(0x620105, t, 457, 8, &m, &refused);
     EXPECT(L != NULL && refused == 0, "single-CCD layout + fused check");
     EXPECT(m.core_voltages_count == 8, "X3D volt count %d", m.core_voltages_count);
     EXPECT(fabsf(m.core_voltages[0] - 0.88f) < 0.005f, "X3D volt base must be 309");
     EXPECT(fabsf(m.core_power_w[1] - 0.25f) < 0.005f, "X3D power base 333");
-    EXPECT(m.core_res_count == 0, "residency CONFLICTED must stay undecoded");
+    EXPECT(m.core_res_count == 8 && m.core_c0_count == 8 && m.core_cc1_count == 8,
+           "9800X3D documented residency extent");
+    EXPECT(m.core_cc6_count == 0, "provisional CC6 must stay unavailable");
+    EXPECT(m.core_c0_pct[0] == 8.0f && m.core_cc1_pct[0] == 92.0f,
+           "9800X3D exact C0 and CC1 lanes");
+    t[341] = NAN;
+    pm_table_read(0x620105, t, 457, 8, &m);
+    EXPECT(isnan(m.core_c0_pct[0]) && m.core_c0_pct[1] == 8.0f,
+           "invalid residency lane is unavailable, not zero percent");
     EXPECT(m.vddp == 0.0f, "VDDP@269 conflicted → N/A");
     EXPECT(m.has_socket_power && fabsf(m.package_power_w - 18.0f) < 0.01f,
            "X3D socket power @20");

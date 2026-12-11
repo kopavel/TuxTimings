@@ -162,8 +162,7 @@ available as a core-clock fallback.
 7. **Clock order** — ZS exact definitions: Matisse 240503/603/703 and 240803/903 UCLK 50, MCLK 51; Raphael 74/78. Storm Peak 101/106/111 or 103/108/113. Synthetic unequal clocks validate decoding; physical 2:1 validation remains outstanding.
 8. **Block at 349 on 0x620205/0x621202** — 0x620205 confirmed on 9950X: pinned loads on both CCDs agree with APERF/MPERF within 1–5 MHz; idle semantics remain unresolved. Block 365 agrees with effective frequency under rapid duty cycling (2353 vs 2347 MHz at 40.98% busy); measurement window remains unknown. 0x621202 is documented by LHM; physical validation remains outstanding.
 
-9. **0x620105 residency lanes** — ZM publishes C0=357/CC1=365/CC6=341; GN
-   load-validated C0=341/CC1=349/CC6=357. Unresolved → CONFLICTED (debug).
+9. **0x620105 residency lanes** — GN exact 9800X3D load sweep supports C0=341 and complement=349 (documented CC1). The 357 block is provisional CC6, not shown in normal telemetry: C0+CC1 already reaches 100%. Independent availability counts prevent missing CC6 from appearing as 0%. ZM alternative is not corroborated by the load data. Source: [GN PM table research](https://github.com/Kyworn/gnr-smu/blob/def79d66d5/docs/architectures/granite_ridge/9800X3D_PM_TABLE_0x620105.md).
 10. **Vermeer dual-CCD per-core volt/temp** — TX 185/201 (0x380804), 188/204
     (0x380805), 177/183 (0x380904) vs ZS `CoresPower` per revision (147/172/169)
     + ZM block order (volt=+8, temp=+16). Raw legacy slots remain CANDIDATE, not Linux core identities. Only
@@ -1648,9 +1647,9 @@ Source: [issue #6 profiler archive](https://github.com/user-attachments/files/35
 | Core Temp | 317 | 0x4F4 | 8 | documented | SRC_TX "; " SRC_GN "; " SRC_ZM " (0x4F4)" |
 | Core Clock | 325 | 0x514 | 8 | documented | SRC_TX "; " SRC_GN "; " SRC_ZM " (0x514)" |
 | Core Power | 333 | 0x534 | 8 | documented | SRC_GN "; " SRC_ZM " (0x534)" |
-| C0 Residency | 341 | 0x554 | 8 | CONFLICTED | SRC_GN, "ZM publishes C0=357/CC1=365/CC6=341 for single-CCD GNR; GN " "load-validated 341/349/357 — unresolved" |
-| CC1 Residency | 349 | 0x574 | 8 | CONFLICTED | SRC_GN, "see C0 conflict" |
-| CC6 Residency | 357 | 0x594 | 8 | CONFLICTED | SRC_GN, "see C0 conflict" |
+| C0 Residency | 341 | 0x554 | 8 | **confirmed** | GN exact-version load sweep |
+| CC1 Residency | 349 | 0x574 | 8 | documented | GN C0 complement; exact state semantics unverified |
+| CC6 Residency | 357 | 0x594 | 8 | CANDIDATE | provisional GN block; not an additive partition |
 | Boost Limit | 373 | 0x5D4 | 8 | documented | SRC_GN " (boost_limit_confident=True)" |
 | CCD Local Temp | 448 | 0x700 | 1 | CANDIDATE | SRC_GND, "GN L3-coupling evidence for 9800X3D" |
 

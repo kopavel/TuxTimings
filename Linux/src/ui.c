@@ -1,3 +1,4 @@
+#include <math.h>
 #include "ui.h"
 #include "backend.h"
 #include "pm_layouts.h"
@@ -1539,13 +1540,14 @@ static void refresh_ui(app_widgets_t *w)
                 set_label_fmt(w->lbl_core_pw[i], "%.2fW", (double)m->core_power_w[i]);
             else
                 set_label_text(w->lbl_core_pw[i], "N/A");
-            if (i < m->core_res_count) {
+            if (i < m->core_c0_count && isfinite(m->core_c0_pct[i]))
                 set_label_fmt(w->lbl_core_c0[i], "%.0f%%", (double)m->core_c0_pct[i]);
-                set_label_fmt(w->lbl_core_cc6[i], "%.0f%%", (double)m->core_cc6_pct[i]);
-            } else {
+            else
                 set_label_text(w->lbl_core_c0[i], "N/A");
+            if (i < m->core_cc6_count && isfinite(m->core_cc6_pct[i]))
+                set_label_fmt(w->lbl_core_cc6[i], "%.0f%%", (double)m->core_cc6_pct[i]);
+            else
                 set_label_text(w->lbl_core_cc6[i], "N/A");
-            }
         }
     }
 

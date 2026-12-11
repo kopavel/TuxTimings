@@ -279,9 +279,9 @@ const pm_layout_t *pm_table_decode(uint32_t version, const float *table, int cou
         case PM_M_CORE_VOLTAGE: dst = out->core_voltages;   dst_count = &out->core_voltages_count; break;
         case PM_M_CORE_TEMP:    dst = out->core_temps_c;    dst_count = &out->core_temps_count; break;
         case PM_M_CORE_CLK:     dst = out->core_clocks_ghz; dst_count = &out->core_clocks_count; break;
-        case PM_M_CORE_C0:      dst = out->core_c0_pct;     dst_count = &out->core_res_count; break;
-        case PM_M_CORE_CC1:     dst = out->core_cc1_pct;    dst_count = &out->core_res_count; break;
-        case PM_M_CORE_CC6:     dst = out->core_cc6_pct;    dst_count = &out->core_res_count; break;
+        case PM_M_CORE_C0:      dst = out->core_c0_pct;     dst_count = &out->core_c0_count; break;
+        case PM_M_CORE_CC1:     dst = out->core_cc1_pct;    dst_count = &out->core_cc1_count; break;
+        case PM_M_CORE_CC6:     dst = out->core_cc6_pct;    dst_count = &out->core_cc6_count; break;
         default: continue; /* array metric not surfaced (EFF_CLK: debug) */
         }
 
@@ -293,8 +293,11 @@ const pm_layout_t *pm_table_decode(uint32_t version, const float *table, int cou
             if (core < 0 || core >= MAX_CORES) continue;
             if (physical_cores > 0 && core >= physical_cores) continue;
             float v = slot_lane(table, count, f->index + s * f->stride) * f->scale;
-            if (!cm.present[s] || !lane_ok(f->metric, v))
-                v = 0.0f;             /* absent/invalid → 0, UI renders N/A */
+            if (!cm.present[s] || !lane_ok(f->metric, v)) {
+                /* A missing residency lane is not zero percent. */
+                v = (f->metric == PM_M_CORE_C0 || f->metric == PM_M_CORE_CC1 ||
+                     f->metric == PM_M_CORE_CC6) ? NANV : 0.0f;
+            }
             dst[core] = v;
             if (core + 1 > filled) filled = core + 1;
         }
@@ -302,6 +305,10 @@ const pm_layout_t *pm_table_decode(uint32_t version, const float *table, int cou
         if (*dst_count < filled) *dst_count = filled;
     }
 
+    /* Compatibility extent, not evidence that every residency block exists. */
+    out->core_res_count = out->core_c0_count;
+    if (out->core_cc1_count > out->core_res_count) out->core_res_count = out->core_cc1_count;
+    if (out->core_cc6_count > out->core_res_count) out->core_res_count = out->core_cc6_count;
     compute_core_clock_from_clocks(out);
     return L;
 }

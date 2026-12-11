@@ -21,22 +21,34 @@ static void on_signal(int sig)
 
 /* ── Restore environment variables from --env-VAR=VALUE args ────────── */
 
+static int env_name_allowed(const char *name)
+{
+    static const char *const allowed[] = {
+        "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY",
+        "GDK_BACKEND", "TUXTIMINGS_AOD_RMP", "TUXTIMINGS_NCT_FORCE_ID", NULL
+    };
+    for (int i = 0; allowed[i]; i++)
+        if (strcmp(name, allowed[i]) == 0) return 1;
+    return 0;
+}
+
 static int restore_env(int *argc, char ***argv)
 {
     int new_argc = 0;
-    char **new_argv = malloc(*argc * sizeof(char *));
+    char **new_argv = malloc((*argc + 1) * sizeof(char *));
     if (!new_argv) return -1;
 
     for (int i = 0; i < *argc; i++) {
         if (strncmp((*argv)[i], "--env-", 6) == 0) {
             const char *eq = strchr((*argv)[i] + 6, '=');
-            if (eq && eq > (*argv)[i] + 6) {
+            if (geteuid() == 0 && eq && eq > (*argv)[i] + 6) {
                 int namelen = (int)(eq - ((*argv)[i] + 6));
                 char name[256];
                 if (namelen < (int)sizeof(name)) {
                     memcpy(name, (*argv)[i] + 6, namelen);
                     name[namelen] = '\0';
-                    setenv(name, eq + 1, 1);
+                    if (env_name_allowed(name))
+                        setenv(name, eq + 1, 1);
                 }
             }
         } else {
@@ -44,6 +56,7 @@ static int restore_env(int *argc, char ***argv)
         }
     }
 
+    new_argv[new_argc] = NULL;
     *argc = new_argc;
     *argv = new_argv;
     return 0;
@@ -63,7 +76,6 @@ static void elevate_if_necessary(int argc, char **argv)
      * produces a startup warning ("Unable to acquire session bus"). */
     const char *env_vars[] = {
         "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY",
-        "XDG_CONFIG_HOME", "HOME",
         "TUXTIMINGS_AOD_RMP", "TUXTIMINGS_NCT_FORCE_ID", NULL
     };
 
@@ -183,8 +195,12 @@ int main(int argc, char *argv[])
     signal(SIGTERM, on_signal);
     signal(SIGINT,  on_signal);
 
-    restore_env(&argc, &argv);
+    if (restore_env(&argc, &argv) != 0) return 1;
     elevate_if_necessary(argc, argv);
+    if (geteuid() == 0) {
+        setenv("PATH", "/usr/sbin:/usr/bin:/sbin:/bin", 1);
+        if (getenv("PKEXEC_UID")) unsetenv("DBUS_SESSION_BUS_ADDRESS");
+    }
     ensure_session_bus();
 
     /* Force C locale for numeric formatting (dots, not commas) */

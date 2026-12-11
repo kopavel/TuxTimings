@@ -74,10 +74,13 @@ static uint32_t smn_read(uint32_t address, bool *ok)
 }
 
 /* Upstream author's 1-arg reader API (his decoders below call it verbatim). */
+static int timing_read_failures;
 static uint32_t read_smn(uint32_t address)
 {
     bool ok;
-    return smn_read(address, &ok);
+    uint32_t value = smn_read(address, &ok);
+    if (!ok) timing_read_failures++;
+    return value;
 }
 
 /* ── The original TuxTimings decoders, kept as the single source for the
@@ -117,7 +120,6 @@ static void read_common_timings(uint32_t offset, dram_timings_t *d)
     d->tcl     = bit_slice(reg50204, 5, 0);
     d->trcd_rd = bit_slice(reg50204, 21, 16);
     d->trcd_wr = bit_slice(reg50204, 29, 24);
-    if (d->trcd_wr == 0) d->trcd_wr = d->trcd_rd;
     d->tras    = bit_slice(reg50204, 14, 8);
     d->trp     = bit_slice(reg50208, 21, 16);
     d->trc     = bit_slice(reg50208, 7, 0);
@@ -130,7 +132,6 @@ static void read_common_timings(uint32_t offset, dram_timings_t *d)
     d->wtrl    = bit_slice(reg50214, 22, 16);
     d->tcwl    = bit_slice(reg50214, 5, 0);
     d->twr     = bit_slice(reg50218, 7, 0);
-    if (d->twr == 0) d->twr = d->wtrs;
 
     d->trc_page = bit_slice(reg5021C, 31, 20);
 
@@ -191,7 +192,7 @@ static void read_ddr5_timings(uint32_t offset, dram_timings_t *d)
     trfc_regs[1] = read_smn(offset | 0x50264);
     trfc_regs[2] = read_smn(offset | 0x50268);
     trfc_regs[3] = read_smn(offset | 0x5026C);
-    uint32_t trfc_reg = 0;
+    uint32_t trfc_reg = trfc_regs[0];
     for (int i = 0; i < 4; i++) {
         if (trfc_regs[i] != 0x00C00138) { trfc_reg = trfc_regs[i]; break; }
     }
@@ -351,6 +352,7 @@ void dram_read_channels(bool is_ddr5, float mem_speed_hint_mhz, float bclk_mhz,
                         dram_channel_t *chans, int *chan_count)
 {
     *chan_count = 0;
+    (void)mem_speed_hint_mhz; /* PM MCLK must not override UMC timing calculations. */
 
     if (!dram_smn_open())
         return;
@@ -373,7 +375,7 @@ void dram_read_channels(bool is_ddr5, float mem_speed_hint_mhz, float bclk_mhz,
             continue;
         }
         /* bit 19 == 0 means the channel is enabled (ZenStates-Core) */
-        bool chan_en = (bit_slice(en, 19, 19) == 0);
+        bool chan_en = en != UINT32_MAX && (bit_slice(en, 19, 19) == 0);
 
         if (!chan_en) {
             /* Still record it (disabled but present UMC) for diagnostics. */
@@ -389,6 +391,8 @@ void dram_read_channels(bool is_ddr5, float mem_speed_hint_mhz, float bclk_mhz,
 
         d->is_ddr5 = is_ddr5;
         umc_regs_decode(&d->raw, is_ddr5, d);
+        if (!d->present) { (*chan_count)++; continue; }
+        timing_read_failures = 0;
 
         /* Author's own decoders fill dram_timings_t (live SMN reads at this
          * channel's offset). */
@@ -404,12 +408,16 @@ void dram_read_channels(bool is_ddr5, float mem_speed_hint_mhz, float bclk_mhz,
             if (d->t.rdpre < 2u) d->t.rdpre += 1u;
         }
 
-        /* Authoritative sources win: PM-table MT/s first, else ratio x real BCLK
-         * (BaseDramTimings.Frequency logic). */
-        if (mem_speed_hint_mhz > 0.0f)
-            d->t.frequency_hint_mhz = mem_speed_hint_mhz;
-        else if (bclk_mhz > 0.0f)
-            d->t.frequency_hint_mhz = umc_ratio_to_memspeed(d->raw.umcratio, is_ddr5, bclk_mhz);
+        d->read_failures += timing_read_failures;
+        if (timing_read_failures) {
+            memset(&d->t, 0, sizeof(d->t));
+            d->present = false;
+            (*chan_count)++;
+            continue;
+        }
+        /* UMC ratio is authoritative; use nominal BCLK if unavailable. */
+        d->t.frequency_hint_mhz = umc_ratio_to_memspeed(d->raw.umcratio, is_ddr5,
+                                                       bclk_mhz > 0 ? bclk_mhz : 100.0f);
         float mtaps = d->t.frequency_hint_mhz;
         if (mtaps > 0.0f) {
             d->t.trefi_ns  = clocks_to_ns(d->t.refi, mtaps);

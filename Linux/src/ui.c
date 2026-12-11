@@ -1270,7 +1270,7 @@ static void refresh_ui(app_widgets_t *w)
         set_f(w->lbl_trfc_ns, d, d ? d->t.trfc_ns : 0);
     set_u(w->lbl_rfc, d, d ? d->t.rfc : 0);
     set_u(w->lbl_rfc2, d, d ? d->t.rfc2 : 0);
-    set_u(w->lbl_rfcsb, d, d ? d->t.rfcsb : 0);
+    set_u(w->lbl_rfcsb, (d && d->is_ddr5) ? d : NULL, d ? d->t.rfcsb : 0);
 
     /* Secondary timings */
     set_u(w->lbl_rtp, d, d ? d->t.rtp : 0);
@@ -1306,27 +1306,27 @@ static void refresh_ui(app_widgets_t *w)
     set_u(w->lbl_phy_wrd, d, d ? d->t.phy_wrd : 0);
 
     /* Extended timings */
-    set_u(w->lbl_rp_pb, d, d ? d->rp_pb : 0);
-    set_u(w->lbl_rc_pb, d, d ? d->rc_pb : 0);
-    set_u(w->lbl_ppd, d, d ? d->ppd : 0);
-    set_u(w->lbl_mw, d, d ? d->mw : 0);
-    set_u(w->lbl_rdpost, d, d ? d->rdpost : 0);
-    set_u(w->lbl_wrpost, d, d ? d->wrpost : 0);
-    set_u(w->lbl_rdrd_ban, d, d ? d->rdrd_ban : 0);
-    set_u(w->lbl_wrwr_ban, d, d ? d->wrwr_ban : 0);
-    set_u(w->lbl_dllk, d, d ? d->dllk : 0);
-    set_u(w->lbl_xs, d, d ? d->xs : 0);
-    set_u(w->lbl_mrri, d, d ? d->mrri : 0);
-    set_u(w->lbl_mrr, d, d ? d->mrr : 0);
-    set_u(w->lbl_mrw, d, d ? d->mrw : 0);
-    set_u(w->lbl_ctrl_switch, d, d ? d->ctrl_switch_clks : 0);
-    set_u(w->lbl_csh, d, d ? d->csh : 0);
-    set_u(w->lbl_cacsh, d, d ? d->cacsh : 0);
-    set_u(w->lbl_srx2srx, d, d ? d->srx2srx : 0);
-    set_u(w->lbl_stab, d, d ? d->tstab : 0);
-    set_u(w->lbl_zqcs, d, d ? d->tzqcs : 0);
-    set_u(w->lbl_zqoper, d, d ? d->tzq_oper_cal : 0);
-    set_u(w->lbl_zqcs_int, d, d ? d->zqcs_interval : 0);
+    set_u(w->lbl_rp_pb, (d && d->is_ddr5) ? d : NULL, d ? d->rp_pb : 0);
+    set_u(w->lbl_rc_pb, (d && d->is_ddr5) ? d : NULL, d ? d->rc_pb : 0);
+    set_u(w->lbl_ppd, (d && d->is_ddr5) ? d : NULL, d ? d->ppd : 0);
+    set_u(w->lbl_mw, (d && d->is_ddr5) ? d : NULL, d ? d->mw : 0);
+    set_u(w->lbl_rdpost, (d && d->is_ddr5) ? d : NULL, d ? d->rdpost : 0);
+    set_u(w->lbl_wrpost, (d && d->is_ddr5) ? d : NULL, d ? d->wrpost : 0);
+    set_u(w->lbl_rdrd_ban, (d && d->is_ddr5) ? d : NULL, d ? d->rdrd_ban : 0);
+    set_u(w->lbl_wrwr_ban, (d && d->is_ddr5) ? d : NULL, d ? d->wrwr_ban : 0);
+    set_u(w->lbl_dllk, (d && d->is_ddr5) ? d : NULL, d ? d->dllk : 0);
+    set_u(w->lbl_xs, (d && d->is_ddr5) ? d : NULL, d ? d->xs : 0);
+    set_u(w->lbl_mrri, (d && d->is_ddr5) ? d : NULL, d ? d->mrri : 0);
+    set_u(w->lbl_mrr, (d && d->is_ddr5) ? d : NULL, d ? d->mrr : 0);
+    set_u(w->lbl_mrw, (d && d->is_ddr5) ? d : NULL, d ? d->mrw : 0);
+    set_u(w->lbl_ctrl_switch, (d && d->is_ddr5) ? d : NULL, d ? d->ctrl_switch_clks : 0);
+    set_u(w->lbl_csh, (d && d->is_ddr5) ? d : NULL, d ? d->csh : 0);
+    set_u(w->lbl_cacsh, (d && d->is_ddr5) ? d : NULL, d ? d->cacsh : 0);
+    set_u(w->lbl_srx2srx, (d && d->is_ddr5) ? d : NULL, d ? d->srx2srx : 0);
+    set_u(w->lbl_stab, (d && d->is_ddr5) ? d : NULL, d ? d->tstab : 0);
+    set_u(w->lbl_zqcs, (d && d->is_ddr5) ? d : NULL, d ? d->tzqcs : 0);
+    set_u(w->lbl_zqoper, (d && d->is_ddr5) ? d : NULL, d ? d->tzq_oper_cal : 0);
+    set_u(w->lbl_zqcs_int, (d && d->is_ddr5) ? d : NULL, d ? d->zqcs_interval : 0);
 
     /* Controller config */
     if (d && d->has_ranks) {
@@ -1408,21 +1408,21 @@ static void refresh_ui(app_widgets_t *w)
     else
         set_label_text(w->lbl_memclk_ratio, "N/A");
     set_s(w->lbl_refresh_mode, d, d ? d->refresh_mode : NULL);
-    set_u(w->lbl_fgr, d, d ? d->fgr : 0);
+    set_u(w->lbl_fgr, (d && d->is_ddr5) ? d : NULL, d ? d->fgr : 0);
     set_b(w->lbl_bgs, d, d ? d->bgs : false);
     set_b(w->lbl_bgs_alt, d, d ? d->bgs_alt : false);
     set_b(w->lbl_bank_group_en, d, d ? d->bank_group_en : false);
-    set_b(w->lbl_ecc, d, d ? d->ecc_enabled : false);
+    set_b(w->lbl_ecc, (d && d->is_ddr5) ? d : NULL, d ? d->ecc_enabled : false);
     set_s(w->lbl_burst_length, d, d ? d->burst_length : NULL);
     set_s(w->lbl_burst_ctrl, d, d ? d->burst_ctrl : NULL);
     set_s(w->lbl_pd_mode, d, d ? d->power_down_mode : NULL);
     set_b(w->lbl_aggr_pd, d, d ? d->aggressive_power_down : false);
-    set_b(w->lbl_odts, d, d ? d->odts_en : false);
-    set_u(w->lbl_odts_int, d, d ? d->odts_read_interval : 0);
+    set_b(w->lbl_odts, (d && d->is_ddr5) ? d : NULL, d ? d->odts_en : false);
+    set_u(w->lbl_odts_int, (d && d->is_ddr5) ? d : NULL, d ? d->odts_read_interval : 0);
     set_b(w->lbl_uclk_gt_fclk, d, d ? d->uclk_gt_fclk != 0 : false);
-    set_s(w->lbl_wck_ratio, d, d ? d->wck_ck_ratio : NULL);
-    set_s(w->lbl_nitro, d, d ? d->nitro_rx_tx_ctrl : NULL);
-    set_s(w->lbl_nitro_mode, d, d ? d->nitro_dly_mode : NULL);
+    set_s(w->lbl_wck_ratio, (d && d->is_ddr5) ? d : NULL, d ? d->wck_ck_ratio : NULL);
+    set_s(w->lbl_nitro, (d && d->is_ddr5) ? d : NULL, d ? d->nitro_rx_tx_ctrl : NULL);
+    set_s(w->lbl_nitro_mode, (d && d->is_ddr5) ? d : NULL, d ? d->nitro_dly_mode : NULL);
 
     /* Electrical (AOD) — raw codes decoded to impedances in dram_decode.c */
     {
@@ -1653,7 +1653,6 @@ static void refresh_ui(app_widgets_t *w)
 /* Timer callback */
 static gboolean on_refresh(gpointer user_data)
 {
-    setlocale(LC_NUMERIC, "C");
     app_widgets_t *w = (app_widgets_t *)user_data;
     refresh_ui(w);
     return G_SOURCE_CONTINUE;
@@ -1738,7 +1737,11 @@ static void on_bench_run(GtkButton *btn, gpointer user_data)
     set_label_text(w->lbl_bench_status, "Running…");
 
     bench_job_t *job = malloc(sizeof(*job));
-    if (!job) return;
+    if (!job) {
+        set_label_text(w->lbl_bench_status, "Out of memory");
+        gtk_widget_set_sensitive(GTK_WIDGET(btn), TRUE);
+        return;
+    }
     job->w = w;
     memset(&job->results, 0, sizeof(job->results));
     g_thread_unref(g_thread_new("bench", bench_thread, job));
@@ -1790,7 +1793,12 @@ static void on_pi_run(GtkButton *btn, gpointer user_data)
     if (sel >= G_N_ELEMENTS(digit_counts)) sel = 0;
 
     pi_job_t *job = malloc(sizeof(*job));
-    if (!job) return;
+    if (!job) {
+        set_label_text(w->lbl_pi_status, "Out of memory");
+        gtk_widget_set_sensitive(GTK_WIDGET(btn), TRUE);
+        gtk_widget_set_sensitive(w->combo_pi_digits, TRUE);
+        return;
+    }
     job->w        = w;
     job->n_digits = digit_counts[sel];
     memset(&job->results, 0, sizeof(job->results));
@@ -1911,11 +1919,27 @@ static void on_module_changed(GtkDropDown *dropdown, GParamSpec *pspec, gpointer
 /* ── App activate ───────────────────────────────────────────────────── */
 
 static app_widgets_t s_widgets;
+static guint s_refresh_id;
+
+static void on_window_destroy(GtkWidget *win, gpointer data)
+{
+    (void)win;
+    (void)data;
+    if (s_refresh_id) {
+        g_source_remove(s_refresh_id);
+        s_refresh_id = 0;
+    }
+    s_widgets.window = NULL;
+}
 
 static void on_activate(GtkApplication *app, gpointer user_data)
 {
     (void)user_data;
     app_widgets_t *w = &s_widgets;
+    if (w->window) {
+        gtk_window_present(GTK_WINDOW(w->window));
+        return;
+    }
     memset(w, 0, sizeof(*w));
     w->selected_module = 0;
 
@@ -2016,7 +2040,8 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     refresh_ui(w);
 
     /* 1-second refresh timer */
-    g_timeout_add(1000, on_refresh, w);
+    g_signal_connect(w->window, "destroy", G_CALLBACK(on_window_destroy), NULL);
+    s_refresh_id = g_timeout_add(1000, on_refresh, w);
 
 
 

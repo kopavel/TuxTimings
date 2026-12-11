@@ -158,10 +158,8 @@ static bool build_core_map(const pm_layout_t *L, const float *t, int count,
             cm->linux_core[s] = -1;
         }
     }
-    if (L->version == 0x380905 && (physical_cores <= 0 || cm->cores != physical_cores))
+    if (physical_cores <= 0 || cm->cores != physical_cores)
         return false;
-    if (physical_cores > 0 && cm->cores > physical_cores)
-        cm->cores = physical_cores;
     /* No liveness signal at all (e.g. truncated table → all-NaN lanes):
      * refuse per-core rather than inventing present cores. */
     if (!any_live) return false;

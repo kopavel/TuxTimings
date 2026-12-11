@@ -51,7 +51,7 @@ static const char *css_data =
     "dropdown > popover listview row:selected:hover, dropdown > popover listview row:selected:focus "
     "{ background: #30363D; color: #E6EDF3; }\n"
     "dropdown > popover listview row label, dropdown > popover listview row:backdrop label "
-    "{ color: #E6EDF3; font-size: 0.85em; font-weight: normal; margin: 0; padding: 0; }\n"
+    "{ color: #E6EDF3; font-size: 1em; font-weight: normal; margin: 0; padding: 0; }\n"
     "dropdown > popover listview row image { color: #3FB950; }\n"
     "popover list row:selected, popover list row:selected:focus, popover list row:selected:hover { background-color: #30363D; background-image: none; color: #E6EDF3; }\n"
     "popover entry, dropdown > popover entry { background-color: #0D1117; background-image: none; color: #E6EDF3; border: 1px solid #30363D; box-shadow: none; }\n"
@@ -59,19 +59,10 @@ static const char *css_data =
     "popover > arrow { color: #161B22; background-color: #161B22; background-image: none; border-color: #30363D; }\n"
     "scrolledwindow { background: transparent; }\n"
     "textview, textview text { background-color: #0D1117; background-image: none; color: #E6EDF3; }\n"
-    "textview.diagnostic-view, textview.diagnostic-view text, textview.diagnostic-view:backdrop, textview.diagnostic-view:backdrop text "
-    "{ background-color: #161B22; color: #E6EDF3; background-image: none; }\n"
-    "scrollbar slider { background-color: #30363D; border-radius: 4px; min-width: 6px; min-height: 6px; margin: 0; border-width: 0; }\n"
+    "scrollbar slider { background-color: #30363D; border-radius: 4px; min-width: 8px; min-height: 8px; margin: 0; border-width: 0; }\n"
     "button { background-color: #21262D; background-image: none; box-shadow: none; color: #E6EDF3; border: 1px solid #30363D; border-radius: 6px; padding: 4px 12px; font-size: 0.85em; }\n"
     "button:hover { background-color: #30363D; background-image: none; }\n"
     "button:disabled { opacity: 0.4; }\n"
-    /* RAM-tab sizing: original (readable) sizes; vertical fit comes from the
-     * Timings/Config sub-tabs, not from shrinking text. */
-    ".compact .label { color: #8B949E; font-size: 0.85em; min-height: 1.4em; }\n"
-    ".compact .value-highlight { color: #3FB950; font-size: 0.85em; min-height: 1.4em; }\n"
-    ".compact .section-title { color: #C9D1D9; font-size: 0.9em; font-weight: bold; }\n"
-    ".compact .section-box { background-color: #161B22; border-radius: 6px; padding: 8px; }\n"
-    ".compact .footer-muted { font-size: 0.8em; }\n"
     /* Original appearance: fix foregrounds of native child labels without
      * changing the notebook geometry or its normal-state decorations. */
     "notebook > header > tabs > tab label, notebook > header > tabs > tab:backdrop label { color: #8B949E; }\n"
@@ -81,29 +72,9 @@ static const char *css_data =
     "button:not(:disabled) label, button:backdrop:not(:disabled), button:backdrop:not(:disabled) label { color: #E6EDF3; }\n"
     "dropdown > button:not(:disabled) label, dropdown > button:backdrop:not(:disabled) label { color: #E6EDF3; }\n"
     "dropdown > button { font-size: 1em; }\n"
-    "dropdown > popover listview row label, dropdown > popover listview row:backdrop label { font-size: 1em; }\n"
     "popover modelbutton, popover modelbutton label, popover modelbutton:backdrop label, "
     "popover list row label, popover list row:backdrop label { color: #E6EDF3; }\n"
-    /* The menu's outer node is transparent; only contents draws a frame.
-     * Cover initial, keyboard-focused and pressed states, not just hover. */
-    "popover.app-menu-popup, popover.app-menu-popup:backdrop { background: transparent; border: none; box-shadow: none; }\n"
-    "popover.app-menu-popup > contents, popover.app-menu-popup:backdrop > contents "
-    "{ background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 4px; box-shadow: none; }\n"
-    "popover.app-menu-popup > arrow { background: #161B22; border-color: #30363D; box-shadow: none; }\n"
-    "popover.app-menu-popup modelbutton arrow { color: #E6EDF3; }\n"
-    "popover.app-menu-popup modelbutton, popover.app-menu-popup modelbutton:backdrop "
-    "{ background: transparent; color: #E6EDF3; border: none; box-shadow: none; border-radius: 4px; }\n"
-    "popover.app-menu-popup modelbutton:hover, popover.app-menu-popup modelbutton:focus, "
-    "popover.app-menu-popup modelbutton:focus-visible, popover.app-menu-popup modelbutton:active, "
-    "popover.app-menu-popup modelbutton:selected "
-    "{ background: #30363D; color: #E6EDF3; box-shadow: none; }\n"
-    "popover.app-menu-popup modelbutton label { color: #E6EDF3; }\n"
-    "popover.app-menu-popup modelbutton image, popover.app-menu-popup modelbutton check, "
-    "popover.app-menu-popup modelbutton radio { color: #E6EDF3; }\n"
-    "popover.app-menu-popup modelbutton:disabled label { color: #8B949E; }\n"
-    "menubutton.app-menu-button > button:checked, menubutton.app-menu-button > button:checked:backdrop, "
-    "menubutton.app-menu-button > button:active { background: #30363D; color: #E6EDF3; border-color: #30363D; box-shadow: none; }\n"
-    "scrollbar slider { min-width: 8px; min-height: 8px; margin: 0; }\n";
+    ;
 
 static void load_css(void)
 {
@@ -1981,12 +1952,12 @@ static void on_module_changed(GtkDropDown *dropdown, GParamSpec *pspec, gpointer
 /* ── App activate ───────────────────────────────────────────────────── */
 
 static app_widgets_t s_widgets;
-static guint s_refresh_id;
 
-static void on_window_destroy(GtkWidget *win, gpointer data)
+static guint s_refresh_id = 0;
+
+static void on_window_destroy(GtkWidget *win, gpointer user_data)
 {
-    (void)win;
-    (void)data;
+    (void)win; (void)user_data;
     if (s_refresh_id) {
         g_source_remove(s_refresh_id);
         s_refresh_id = 0;
@@ -2053,6 +2024,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     GtkWidget *btn_debug = gtk_button_new_with_label("Debug");
     g_signal_connect(btn_debug, "clicked", G_CALLBACK(on_debug_dump), w->window);
     gtk_box_append(GTK_BOX(header_top), btn_debug);
+
     gtk_box_append(GTK_BOX(header), header_top);
 
     w->lbl_codename = make_label("", "header-muted");
@@ -2096,7 +2068,6 @@ static void on_activate(GtkApplication *app, gpointer user_data)
 
     /* SPD lives in the RAM tab's second row (Timings | Config/Electrical | SPD) */
 
-
     gtk_box_append(GTK_BOX(main_box), notebook);
     GtkWidget *legend = make_label("* Unverified legacy PM table mapping.", "footer-muted");
     gtk_label_set_wrap(GTK_LABEL(legend), TRUE);
@@ -2108,8 +2079,6 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     /* 1-second refresh timer */
     g_signal_connect(w->window, "destroy", G_CALLBACK(on_window_destroy), NULL);
     s_refresh_id = g_timeout_add(1000, on_refresh, w);
-
-
 
     gtk_window_present(GTK_WINDOW(w->window));
 }

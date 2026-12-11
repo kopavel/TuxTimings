@@ -160,6 +160,24 @@ static void test_absent_channel(void)
     EXPECT(!d.present, "all-ones UMC enable sentinel is invalid");
 }
 
+static void test_partial_umc_config(void)
+{
+    umc_raw_regs_t raw = {0};
+    dram_channel_t d = {0};
+    raw.dimm0_config = 1;
+    raw.reg284 = UINT32_MAX;
+    umc_regs_decode(&raw, true, &d);
+    EXPECT(d.present && d.has_dimm[0], "optional Nitro failure preserves DIMM presence");
+    EXPECT(!d.has_config, "invalid DDR5 config not presented as valid");
+    memset(&d, 0, sizeof(d));
+    umc_regs_decode(&raw, false, &d);
+    EXPECT(d.present && d.has_config, "DDR5-only failure irrelevant on DDR4");
+    memset(&d, 0, sizeof(d));
+    raw.rank0_mask[0] = UINT32_MAX;
+    umc_regs_decode(&raw, true, &d);
+    EXPECT(d.present && !d.has_ranks, "unknown rank not mistaken for absent DIMM");
+}
+
 static void test_bgs_sentinel(void)
 {
     umc_raw_regs_t raw;
@@ -1142,6 +1160,7 @@ int main(void)
     test_pm_unverified_legacy();
     test_ddr5_primary();
     test_absent_channel();
+    test_partial_umc_config();
     test_bgs_sentinel();
     test_ddr4_path();
     test_electrical_decoders();

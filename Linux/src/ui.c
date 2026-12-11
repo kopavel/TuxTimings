@@ -1217,8 +1217,9 @@ static void refresh_ui(app_widgets_t *w)
     set_label_fmt(w->lbl_fclk, "%.0f MHz", m->fclk_mhz);
     set_legacy_value(w->lbl_uclk, m->uclk_mhz, uv->uclk_mhz, 0, " MHz", "N/A");
     set_label_fmt(w->lbl_bclk, "%.1f MHz", m->bclk_mhz);
-    set_label_text(w->lbl_gdm, d ? (d->t.gdm_enabled ? "True" : "False") : "N/A");
-    set_label_text(w->lbl_powerdown, d ? (d->t.power_down_enabled ? "True" : "False") : "N/A");
+    const dram_channel_t *timing = d && d->has_timings ? d : NULL;
+    set_label_text(w->lbl_gdm, timing ? (d->t.gdm_enabled ? "True" : "False") : "N/A");
+    set_label_text(w->lbl_powerdown, timing ? (d->t.power_down_enabled ? "True" : "False") : "N/A");
 
     /* SPD temp */
     if (mi >= 0 && mi < m->spd_temps_count)
@@ -1241,7 +1242,7 @@ static void refresh_ui(app_widgets_t *w)
         else
             set_label_text(w->lbl_dimm_channel, "N/A");
     }
-    set_s(w->lbl_cmd2t, d, d ? d->t.cmd2t : NULL);
+    set_s(w->lbl_cmd2t, timing, d ? d->t.cmd2t : NULL);
 
 /* Helper: show voltage or "—" if unavailable (0) */
 #define SET_VOLT(lbl, val) \
@@ -1261,82 +1262,82 @@ static void refresh_ui(app_widgets_t *w)
     set_legacy_value(w->lbl_ppt, m->ppt_w, uv->ppt_w, 1, "W", "N/A");
 
     /* Primary timings (selected UMC channel) */
-    set_u(w->lbl_tcl, d, d ? d->t.tcl : 0);
-    set_u(w->lbl_trcd_rd, d, d ? d->t.trcd_rd : 0);
-    set_u(w->lbl_trcd_wr, d, d ? d->t.trcd_wr : 0);
-    set_u(w->lbl_trp, d, d ? d->t.trp : 0);
-    set_u(w->lbl_tras, d, d ? d->t.tras : 0);
-    set_u(w->lbl_trc, d, d ? d->t.trc : 0);
-    set_u(w->lbl_trrds, d, d ? d->t.trrds : 0);
-    set_u(w->lbl_trrdl, d, d ? d->t.trrdl : 0);
-    set_u(w->lbl_tfaw, d, d ? d->t.tfaw : 0);
-    set_u(w->lbl_twr, d, d ? d->t.twr : 0);
-    set_u(w->lbl_tcwl, d, d ? d->t.tcwl : 0);
-    if (d && d->is_ddr5 && d->t.rfc2 && d->refresh_mode[0] &&
+    set_u(w->lbl_tcl, timing, d ? d->t.tcl : 0);
+    set_u(w->lbl_trcd_rd, timing, d ? d->t.trcd_rd : 0);
+    set_u(w->lbl_trcd_wr, timing, d ? d->t.trcd_wr : 0);
+    set_u(w->lbl_trp, timing, d ? d->t.trp : 0);
+    set_u(w->lbl_tras, timing, d ? d->t.tras : 0);
+    set_u(w->lbl_trc, timing, d ? d->t.trc : 0);
+    set_u(w->lbl_trrds, timing, d ? d->t.trrds : 0);
+    set_u(w->lbl_trrdl, timing, d ? d->t.trrdl : 0);
+    set_u(w->lbl_tfaw, timing, d ? d->t.tfaw : 0);
+    set_u(w->lbl_twr, timing, d ? d->t.twr : 0);
+    set_u(w->lbl_tcwl, timing, d ? d->t.tcwl : 0);
+    if (timing && d->is_ddr5 && d->has_config && d->t.rfc2 && d->refresh_mode[0] &&
         strcmp(d->refresh_mode, "NORMAL") != 0)
         set_label_fmt(w->lbl_trfc_ns, "%.0f  (tRFC2: %.0f)",
                       (double)d->t.trfc_ns, (double)d->t.trfc2_ns);
     else
-        set_f(w->lbl_trfc_ns, d, d ? d->t.trfc_ns : 0);
-    set_u(w->lbl_rfc, d, d ? d->t.rfc : 0);
-    set_u(w->lbl_rfc2, d, d ? d->t.rfc2 : 0);
-    set_u(w->lbl_rfcsb, (d && d->is_ddr5) ? d : NULL, d ? d->t.rfcsb : 0);
+        set_f(w->lbl_trfc_ns, timing, d ? d->t.trfc_ns : 0);
+    set_u(w->lbl_rfc, timing, d ? d->t.rfc : 0);
+    set_u(w->lbl_rfc2, timing, d ? d->t.rfc2 : 0);
+    set_u(w->lbl_rfcsb, (timing && d->is_ddr5) ? timing : NULL, d ? d->t.rfcsb : 0);
 
     /* Secondary timings */
-    set_u(w->lbl_rtp, d, d ? d->t.rtp : 0);
-    set_u(w->lbl_wtrs, d, d ? d->t.wtrs : 0);
-    set_u(w->lbl_wtrl, d, d ? d->t.wtrl : 0);
-    set_u(w->lbl_rdwr, d, d ? d->t.rdwr : 0);
-    set_u(w->lbl_wrrd, d, d ? d->t.wrrd : 0);
-    set_u(w->lbl_rdrd_sc, d, d ? d->t.rdrd_sc : 0);
-    set_u(w->lbl_rdrd_sd, d, d ? d->t.rdrd_sd : 0);
-    set_u(w->lbl_rdrd_dd, d, d ? d->t.rdrd_dd : 0);
-    set_u(w->lbl_wrwr_sc, d, d ? d->t.wrwr_sc : 0);
-    set_u(w->lbl_wrwr_sd, d, d ? d->t.wrwr_sd : 0);
-    set_u(w->lbl_wrwr_dd, d, d ? d->t.wrwr_dd : 0);
-    set_u(w->lbl_refi, d, d ? d->t.refi : 0);
-    set_f(w->lbl_trefi_ns, d, d ? d->t.trefi_ns : 0);
-    set_u(w->lbl_wrpre, d, d ? d->t.wrpre : 0);
-    set_u(w->lbl_rdpre, d, d ? d->t.rdpre : 0);
+    set_u(w->lbl_rtp, timing, d ? d->t.rtp : 0);
+    set_u(w->lbl_wtrs, timing, d ? d->t.wtrs : 0);
+    set_u(w->lbl_wtrl, timing, d ? d->t.wtrl : 0);
+    set_u(w->lbl_rdwr, timing, d ? d->t.rdwr : 0);
+    set_u(w->lbl_wrrd, timing, d ? d->t.wrrd : 0);
+    set_u(w->lbl_rdrd_sc, timing, d ? d->t.rdrd_sc : 0);
+    set_u(w->lbl_rdrd_sd, timing, d ? d->t.rdrd_sd : 0);
+    set_u(w->lbl_rdrd_dd, timing, d ? d->t.rdrd_dd : 0);
+    set_u(w->lbl_wrwr_sc, timing, d ? d->t.wrwr_sc : 0);
+    set_u(w->lbl_wrwr_sd, timing, d ? d->t.wrwr_sd : 0);
+    set_u(w->lbl_wrwr_dd, timing, d ? d->t.wrwr_dd : 0);
+    set_u(w->lbl_refi, timing, d ? d->t.refi : 0);
+    set_f(w->lbl_trefi_ns, timing, d ? d->t.trefi_ns : 0);
+    set_u(w->lbl_wrpre, timing, d ? d->t.wrpre : 0);
+    set_u(w->lbl_rdpre, timing, d ? d->t.rdpre : 0);
 
     /* Tertiary timings */
-    set_u(w->lbl_rdrd_scl, d, d ? d->t.rdrd_scl : 0);
-    set_u(w->lbl_wrwr_scl, d, d ? d->t.wrwr_scl : 0);
-    set_u(w->lbl_cke, d, d ? d->t.cke : 0);
-    set_u(w->lbl_xp, d, d ? d->t.xp : 0);
-    set_u(w->lbl_trc_page, d, d ? d->t.trc_page : 0);
-    set_u(w->lbl_mod, d, d ? d->t.mod : 0);
-    set_u(w->lbl_mod_pda, d, d ? d->t.mod_pda : 0);
-    set_u(w->lbl_mrd, d, d ? d->t.mrd : 0);
-    set_u(w->lbl_mrd_pda, d, d ? d->t.mrd_pda : 0);
-    set_u(w->lbl_stag, d, d ? d->t.stag : 0);
-    set_u(w->lbl_stag_sb, d, d ? d->t.stag_sb : 0);
-    set_u(w->lbl_phy_wrl, d, d ? d->t.phy_wrl : 0);
-    set_u(w->lbl_phy_rdl, d, d ? d->t.phy_rdl : 0);
-    set_u(w->lbl_phy_wrd, d, d ? d->t.phy_wrd : 0);
+    set_u(w->lbl_rdrd_scl, timing, d ? d->t.rdrd_scl : 0);
+    set_u(w->lbl_wrwr_scl, timing, d ? d->t.wrwr_scl : 0);
+    set_u(w->lbl_cke, timing, d ? d->t.cke : 0);
+    set_u(w->lbl_xp, timing, d ? d->t.xp : 0);
+    set_u(w->lbl_trc_page, timing, d ? d->t.trc_page : 0);
+    set_u(w->lbl_mod, timing, d ? d->t.mod : 0);
+    set_u(w->lbl_mod_pda, timing, d ? d->t.mod_pda : 0);
+    set_u(w->lbl_mrd, timing, d ? d->t.mrd : 0);
+    set_u(w->lbl_mrd_pda, timing, d ? d->t.mrd_pda : 0);
+    set_u(w->lbl_stag, timing, d ? d->t.stag : 0);
+    set_u(w->lbl_stag_sb, timing, d ? d->t.stag_sb : 0);
+    set_u(w->lbl_phy_wrl, timing, d ? d->t.phy_wrl : 0);
+    set_u(w->lbl_phy_rdl, timing, d ? d->t.phy_rdl : 0);
+    set_u(w->lbl_phy_wrd, timing, d ? d->t.phy_wrd : 0);
 
     /* Extended timings */
-    set_u(w->lbl_rp_pb, (d && d->is_ddr5) ? d : NULL, d ? d->rp_pb : 0);
-    set_u(w->lbl_rc_pb, (d && d->is_ddr5) ? d : NULL, d ? d->rc_pb : 0);
-    set_u(w->lbl_ppd, (d && d->is_ddr5) ? d : NULL, d ? d->ppd : 0);
-    set_u(w->lbl_mw, (d && d->is_ddr5) ? d : NULL, d ? d->mw : 0);
-    set_u(w->lbl_rdpost, (d && d->is_ddr5) ? d : NULL, d ? d->rdpost : 0);
-    set_u(w->lbl_wrpost, (d && d->is_ddr5) ? d : NULL, d ? d->wrpost : 0);
-    set_u(w->lbl_rdrd_ban, (d && d->is_ddr5) ? d : NULL, d ? d->rdrd_ban : 0);
-    set_u(w->lbl_wrwr_ban, (d && d->is_ddr5) ? d : NULL, d ? d->wrwr_ban : 0);
-    set_u(w->lbl_dllk, (d && d->is_ddr5) ? d : NULL, d ? d->dllk : 0);
-    set_u(w->lbl_xs, (d && d->is_ddr5) ? d : NULL, d ? d->xs : 0);
-    set_u(w->lbl_mrri, (d && d->is_ddr5) ? d : NULL, d ? d->mrri : 0);
-    set_u(w->lbl_mrr, (d && d->is_ddr5) ? d : NULL, d ? d->mrr : 0);
-    set_u(w->lbl_mrw, (d && d->is_ddr5) ? d : NULL, d ? d->mrw : 0);
-    set_u(w->lbl_ctrl_switch, (d && d->is_ddr5) ? d : NULL, d ? d->ctrl_switch_clks : 0);
-    set_u(w->lbl_csh, (d && d->is_ddr5) ? d : NULL, d ? d->csh : 0);
-    set_u(w->lbl_cacsh, (d && d->is_ddr5) ? d : NULL, d ? d->cacsh : 0);
-    set_u(w->lbl_srx2srx, (d && d->is_ddr5) ? d : NULL, d ? d->srx2srx : 0);
-    set_u(w->lbl_stab, (d && d->is_ddr5) ? d : NULL, d ? d->tstab : 0);
-    set_u(w->lbl_zqcs, (d && d->is_ddr5) ? d : NULL, d ? d->tzqcs : 0);
-    set_u(w->lbl_zqoper, (d && d->is_ddr5) ? d : NULL, d ? d->tzq_oper_cal : 0);
-    set_u(w->lbl_zqcs_int, (d && d->is_ddr5) ? d : NULL, d ? d->zqcs_interval : 0);
+    set_u(w->lbl_rp_pb, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->rp_pb : 0);
+    set_u(w->lbl_rc_pb, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->rc_pb : 0);
+    set_u(w->lbl_ppd, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->ppd : 0);
+    set_u(w->lbl_mw, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->mw : 0);
+    set_u(w->lbl_rdpost, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->rdpost : 0);
+    set_u(w->lbl_wrpost, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->wrpost : 0);
+    set_u(w->lbl_rdrd_ban, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->rdrd_ban : 0);
+    set_u(w->lbl_wrwr_ban, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->wrwr_ban : 0);
+    set_u(w->lbl_dllk, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->dllk : 0);
+    set_u(w->lbl_xs, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->xs : 0);
+    set_u(w->lbl_mrri, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->mrri : 0);
+    set_u(w->lbl_mrr, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->mrr : 0);
+    set_u(w->lbl_mrw, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->mrw : 0);
+    set_u(w->lbl_ctrl_switch, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->ctrl_switch_clks : 0);
+    set_u(w->lbl_csh, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->csh : 0);
+    set_u(w->lbl_cacsh, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->cacsh : 0);
+    set_u(w->lbl_srx2srx, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->srx2srx : 0);
+    set_u(w->lbl_stab, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->tstab : 0);
+    set_u(w->lbl_zqcs, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->tzqcs : 0);
+    set_u(w->lbl_zqoper, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->tzq_oper_cal : 0);
+    set_u(w->lbl_zqcs_int, (d && d->is_ddr5 && d->has_config) ? d : NULL, d ? d->zqcs_interval : 0);
 
     /* Controller config */
     if (d && d->has_ranks) {
@@ -1412,27 +1413,28 @@ static void refresh_ui(app_widgets_t *w)
     } else {
         set_label_text(w->lbl_channel_ranks, "N/A");
     }
-    if (d && d->ratio > 0.0f)
+    const dram_channel_t *config = d && d->has_config ? d : NULL;
+    if (timing && d->ratio > 0.0f)
         set_label_fmt(w->lbl_memclk_ratio, "%.2f (%.0f MT/s)",
                       (double)d->ratio, (double)d->t.frequency_hint_mhz);
     else
         set_label_text(w->lbl_memclk_ratio, "N/A");
-    set_s(w->lbl_refresh_mode, d, d ? d->refresh_mode : NULL);
-    set_u(w->lbl_fgr, (d && d->is_ddr5) ? d : NULL, d ? d->fgr : 0);
-    set_b(w->lbl_bgs, d, d ? d->bgs : false);
-    set_b(w->lbl_bgs_alt, d, d ? d->bgs_alt : false);
-    set_b(w->lbl_bank_group_en, d, d ? d->bank_group_en : false);
-    set_b(w->lbl_ecc, (d && d->is_ddr5) ? d : NULL, d ? d->ecc_enabled : false);
-    set_s(w->lbl_burst_length, d, d ? d->burst_length : NULL);
-    set_s(w->lbl_burst_ctrl, d, d ? d->burst_ctrl : NULL);
-    set_s(w->lbl_pd_mode, d, d ? d->power_down_mode : NULL);
-    set_b(w->lbl_aggr_pd, d, d ? d->aggressive_power_down : false);
-    set_b(w->lbl_odts, (d && d->is_ddr5) ? d : NULL, d ? d->odts_en : false);
-    set_u(w->lbl_odts_int, (d && d->is_ddr5) ? d : NULL, d ? d->odts_read_interval : 0);
-    set_b(w->lbl_uclk_gt_fclk, d, d ? d->uclk_gt_fclk != 0 : false);
-    set_s(w->lbl_wck_ratio, (d && d->is_ddr5) ? d : NULL, d ? d->wck_ck_ratio : NULL);
-    set_s(w->lbl_nitro, (d && d->is_ddr5) ? d : NULL, d ? d->nitro_rx_tx_ctrl : NULL);
-    set_s(w->lbl_nitro_mode, (d && d->is_ddr5) ? d : NULL, d ? d->nitro_dly_mode : NULL);
+    set_s(w->lbl_refresh_mode, config, d ? d->refresh_mode : NULL);
+    set_u(w->lbl_fgr, (config && d->is_ddr5) ? config : NULL, d ? d->fgr : 0);
+    set_b(w->lbl_bgs, config, d ? d->bgs : false);
+    set_b(w->lbl_bgs_alt, config, d ? d->bgs_alt : false);
+    set_b(w->lbl_bank_group_en, config, d ? d->bank_group_en : false);
+    set_b(w->lbl_ecc, (config && d->is_ddr5) ? config : NULL, d ? d->ecc_enabled : false);
+    set_s(w->lbl_burst_length, config, d ? d->burst_length : NULL);
+    set_s(w->lbl_burst_ctrl, config, d ? d->burst_ctrl : NULL);
+    set_s(w->lbl_pd_mode, config, d ? d->power_down_mode : NULL);
+    set_b(w->lbl_aggr_pd, config, d ? d->aggressive_power_down : false);
+    set_b(w->lbl_odts, (config && d->is_ddr5) ? config : NULL, d ? d->odts_en : false);
+    set_u(w->lbl_odts_int, (config && d->is_ddr5) ? config : NULL, d ? d->odts_read_interval : 0);
+    set_b(w->lbl_uclk_gt_fclk, config, d ? d->uclk_gt_fclk != 0 : false);
+    set_s(w->lbl_wck_ratio, (config && d->is_ddr5) ? config : NULL, d ? d->wck_ck_ratio : NULL);
+    set_s(w->lbl_nitro, (config && d->is_ddr5) ? config : NULL, d ? d->nitro_rx_tx_ctrl : NULL);
+    set_s(w->lbl_nitro_mode, (config && d->is_ddr5) ? config : NULL, d ? d->nitro_dly_mode : NULL);
 
     /* Electrical (AOD) — raw codes decoded to impedances in dram_decode.c */
     {

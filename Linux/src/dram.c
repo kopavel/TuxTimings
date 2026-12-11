@@ -70,8 +70,8 @@ static uint32_t smn_read(uint32_t address, bool *ok)
 
     uint32_t value = (uint32_t)buf[0] | ((uint32_t)buf[1] << 8) |
                      ((uint32_t)buf[2] << 16) | ((uint32_t)buf[3] << 24);
-    if (ok) *ok = value != UINT32_MAX;
-    return value == UINT32_MAX ? 0 : value;
+    if (ok) *ok = true;
+    return value;
 }
 
 /* Upstream author's 1-arg reader API (his decoders below call it verbatim). */
@@ -80,7 +80,7 @@ static uint32_t read_smn(uint32_t address)
 {
     bool ok;
     uint32_t value = smn_read(address, &ok);
-    if (!ok) timing_read_failures++;
+    if (!ok || value == UINT32_MAX) { timing_read_failures++; return 0; }
     return value;
 }
 
@@ -262,11 +262,11 @@ static void read_ddr4_timings(uint32_t offset, dram_timings_t *d)
     do {                                                          \
         bool ok_;                                                  \
         (dst) = smn_read((off) | (reg), &ok_);                     \
-        if (!ok_) fails++;                                         \
+        if (!ok_) { (dst) = UINT32_MAX; fails++; }                                         \
     } while (0)
 
 /* Read the whole UMC register block of one channel. */
-static void read_umc_block(uint32_t off, umc_raw_regs_t *r, int *fails_out)
+static void read_umc_block(uint32_t off, bool is_ddr5, umc_raw_regs_t *r, int *fails_out)
 {
     int fails = 0;
 
@@ -287,10 +287,10 @@ static void read_umc_block(uint32_t off, umc_raw_regs_t *r, int *fails_out)
     SMN_READ(r->cs3_cfg,      off, 0x5000C);
 
     /* DDR5 rank address masks: DIMM0 regs 0x50020/0x50024, DIMM1 0x50028/0x5002C */
-    SMN_READ(r->rank0_mask[0], off, 0x50020);
-    SMN_READ(r->rank0_mask[1], off, 0x50024);
-    SMN_READ(r->rank1_mask[0], off, 0x50028);
-    SMN_READ(r->rank1_mask[1], off, 0x5002C);
+    if (is_ddr5) SMN_READ(r->rank0_mask[0], off, 0x50020);
+    if (is_ddr5) SMN_READ(r->rank0_mask[1], off, 0x50024);
+    if (is_ddr5) SMN_READ(r->rank1_mask[0], off, 0x50028);
+    if (is_ddr5) SMN_READ(r->rank1_mask[1], off, 0x5002C);
 
     /* Address config per DIMM */
     SMN_READ(r->addr_cfg0, off, 0x50040);
@@ -303,9 +303,9 @@ static void read_umc_block(uint32_t off, umc_raw_regs_t *r, int *fails_out)
     SMN_READ(r->bgs_alt1, off, 0x500D4);
 
     /* Config registers */
-    SMN_READ(r->ecc_burst,   off, 0x50100);
+    if (is_ddr5) SMN_READ(r->ecc_burst,   off, 0x50100);
     SMN_READ(r->pwrdownctrl, off, 0x5012C);
-    SMN_READ(r->odtsctrl,    off, 0x50130);
+    if (is_ddr5) SMN_READ(r->odtsctrl,    off, 0x50130);
     SMN_READ(r->brstgap,     off, 0x50198);
 
     /* Timings */
@@ -337,16 +337,16 @@ static void read_umc_block(uint32_t off, umc_raw_regs_t *r, int *fails_out)
     SMN_READ(r->trfc[1],  off, 0x50264);
     SMN_READ(r->trfc[2],  off, 0x50268);
     SMN_READ(r->trfc[3],  off, 0x5026C);
-    SMN_READ(r->reg284,   off, 0x50284);
-    SMN_READ(r->reg288,   off, 0x50288);
-    SMN_READ(r->reg28C,   off, 0x5028C);
+    if (is_ddr5) SMN_READ(r->reg284,   off, 0x50284);
+    if (is_ddr5) SMN_READ(r->reg288,   off, 0x50288);
+    if (is_ddr5) SMN_READ(r->reg28C,   off, 0x5028C);
     SMN_READ(r->reg2A4,   off, 0x502A4);
-    SMN_READ(r->reg2A8,   off, 0x502A8);
-    SMN_READ(r->rfcsb[0], off, 0x502C0);
-    SMN_READ(r->rfcsb[1], off, 0x502C4);
-    SMN_READ(r->rfcsb[2], off, 0x502C8);
-    SMN_READ(r->rfcsb[3], off, 0x502CC);
-    SMN_READ(r->reg2E0,   off, 0x502E0);
+    if (is_ddr5) SMN_READ(r->reg2A8,   off, 0x502A8);
+    if (is_ddr5) SMN_READ(r->rfcsb[0], off, 0x502C0);
+    if (is_ddr5) SMN_READ(r->rfcsb[1], off, 0x502C4);
+    if (is_ddr5) SMN_READ(r->rfcsb[2], off, 0x502C8);
+    if (is_ddr5) SMN_READ(r->rfcsb[3], off, 0x502CC);
+    if (is_ddr5) SMN_READ(r->reg2E0,   off, 0x502E0);
 
     *fails_out = fails;
 }
@@ -389,13 +389,11 @@ void dram_read_channels(bool is_ddr5, float mem_speed_hint_mhz, float bclk_mhz,
         }
 
         int fails = 0;
-        read_umc_block(off, &d->raw, &fails);
+        read_umc_block(off, is_ddr5, &d->raw, &fails);
         d->read_failures = fails;
-        /* An incomplete raw register block cannot establish channel data. */
-        if (fails) { (*chan_count)++; continue; }
-
         d->is_ddr5 = is_ddr5;
         umc_regs_decode(&d->raw, is_ddr5, d);
+        if (fails) d->has_config = false;
         if (!d->present) { (*chan_count)++; continue; }
         timing_read_failures = 0;
 
@@ -416,10 +414,10 @@ void dram_read_channels(bool is_ddr5, float mem_speed_hint_mhz, float bclk_mhz,
         d->read_failures += timing_read_failures;
         if (timing_read_failures) {
             memset(&d->t, 0, sizeof(d->t));
-            d->present = false;
             (*chan_count)++;
             continue;
         }
+        d->has_timings = true;
         /* UMC ratio is authoritative; use nominal BCLK if unavailable. */
         d->t.frequency_hint_mhz = umc_ratio_to_memspeed(d->raw.umcratio, is_ddr5,
                                                        bclk_mhz > 0 ? bclk_mhz : 100.0f);

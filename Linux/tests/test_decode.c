@@ -1091,8 +1091,46 @@ static void test_remaining_conflicts(void)
            "Matisse dual CCD refuses undocumented geometry");
 }
 
+static void test_alternative_table_sizes(void)
+{
+    static const struct { uint32_t version; int bytes; } cases[] = {
+        {0x1e0001, 0x568},
+        {0x1e0003, 0x578},
+        {0x370000, 0x794},
+        {0x370001, 0x884},
+        {0x370002, 0x88c},
+        {0x370003, 0x8ac},
+        {0x370004, 0x8ac},
+        {0x5d0009, 0xd54},
+        {0x5d000b, 0xd54},
+    };
+    float table[1024] = {0};
+    smu_metrics_t m;
+    for (size_t i=0; i<sizeof(cases)/sizeof(cases[0]); i++) {
+        const pm_layout_t *L = pm_layout_lookup(cases[i].version);
+        EXPECT(L != NULL, "alternate table layout exists");
+        if (!L) continue;
+        int idx = -1;
+        for (size_t j=0; j<L->field_count; j++)
+            if (L->fields[j].metric == PM_M_FCLK &&
+                L->fields[j].confidence == PM_SOURCE_DOCUMENTED) idx=L->fields[j].index;
+        EXPECT(idx >= 0 && idx < cases[i].bytes/4, "FCLK in alternate table");
+        if (idx < 0 || idx >= cases[i].bytes/4) continue;
+        memset(table,0,sizeof(table));
+        table[idx]=1600.0f;
+        EXPECT(pm_table_decode(cases[i].version,table,cases[i].bytes/4,0,&m,NULL)==L,
+               "alternate size accepted");
+        EXPECT(m.fclk_mhz==1600.0f,"in-bounds FCLK survives size disagreement");
+        pm_table_decode(cases[i].version,table,idx,0,&m,NULL);
+        EXPECT(m.fclk_mhz==0.0f,"out-of-bounds FCLK absent");
+    }
+    const pm_layout_t *vg=pm_layout_lookup(0x3f0000);
+    EXPECT(vg && vg->core_slots==4 && vg->max_cores==4,"Van Gogh physical topology");
+}
+
 int main(void)
 {
+    test_alternative_table_sizes();
     test_remaining_conflicts();
     test_registry_invariants();
     test_raphael_profile_registry();

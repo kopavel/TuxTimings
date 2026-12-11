@@ -50,6 +50,24 @@ ranges (Vermeer 16/16/6, Matisse 16). Other uncertain fields remain excluded fro
 Unknown PM table versions are identified in the GUI; OS cpufreq remains
 available as a core-clock fallback.
 
+## Nominal size disagreements
+
+ZenStates-Core sizes are retained as nominal metadata; RyzenAdj reports the following alternatives. The decoder uses the actual received word count for bounds checks and never requires the nominal size to match.
+
+| Version | RyzenAdj bytes (hex) |
+|---|---|
+| 0x1E0001 | 0x568 |
+| 0x1E0003 | 0x578 |
+| 0x370000 | 0x794 |
+| 0x370001 | 0x884 |
+| 0x370002 | 0x88C |
+| 0x370003 | 0x8AC |
+| 0x370004 | 0x8AC |
+| 0x5D0009 | 0xD54 |
+| 0x5D000B | 0xD54 |
+
+Van Gogh has four physical cores; the published family-level array bases are candidates until verified on the exact table. Do not extrapolate two-lane mappings.
+
 ## Supported layouts (85 versions)
 
 | PM version | Size (B) | Layout | Family | Slots / cores |
@@ -86,7 +104,7 @@ available as a core-clock fallback.
 | `0x00380805` | 2288 | Vermeer Dual-CCD (newer BIOS) | Vermeer | 8/16 |
 | `0x00380904` | 1444 | Vermeer Single-CCD (older BIOS) | Vermeer | 8/8 |
 | `0x00380905` | 1488 | Vermeer Single-CCD (newer BIOS) | Vermeer | 8/8 |
-| `0x003F0000` | 1964 | Van Gogh (Steam Deck) | Van Gogh | 2/2 |
+| `0x003F0000` | 1964 | Van Gogh (Steam Deck) | Van Gogh | 4/4 |
 | `0x00400001` | 2320 | Cezanne 01-rev | Cezanne | 8/8 |
 | `0x00400002` | 2344 | Cezanne 02-rev | Cezanne | 8/8 |
 | `0x00400003` | 2380 | Cezanne 03-rev | Cezanne | 8/8 |
@@ -692,10 +710,10 @@ alone does not imply a fused slot outside the strict 0x380905 layout.
 | UCLK | 240 | 0x3C0 | 1 | documented | SRC_ZS " (0x3C0)" |
 | MCLK | 241 | 0x3C4 | 1 | documented | SRC_ZS " (0x3C4)" |
 | VDDCR_SOC | 104 | 0x1A0 | 1 | documented | SRC_ZS " (0x1A0)" |
-| Core Power | 142 | 0x238 | 2 | documented | SRC_ZM " (0x238)" |
-| Core Voltage | 146 | 0x248 | 2 | documented | SRC_ZM " (0x248)" |
-| Core Temp | 150 | 0x258 | 2 | documented | SRC_ZM " (0x258)" |
-| Core Clock | 162 | 0x288 | 2 | documented | SRC_ZM " (0x288)" |
+| Core Power | 142 | 0x238 | 4 | CANDIDATE | SRC_ZM " (0x238)" |
+| Core Voltage | 146 | 0x248 | 4 | CANDIDATE | SRC_ZM " (0x248)" |
+| Core Temp | 150 | 0x258 | 4 | CANDIDATE | SRC_ZM " (0x258)" |
+| Core Clock | 162 | 0x288 | 4 | CANDIDATE | SRC_ZM " (0x288)" |
 
 ### `0x00400001` — Cezanne 01-rev
 

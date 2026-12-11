@@ -126,9 +126,9 @@ static bool build_core_map(const pm_layout_t *L, const float *t, int count,
     const pm_field_t *f_c = find_field(L, PM_M_CORE_CLK);
 
     for (int s = 0; s < slots; s++) {
-        float p = f_p ? slot_lane(t, count, f_p->index + s * f_p->stride) : NANV;
-        float v = f_v ? slot_lane(t, count, f_v->index + s * f_v->stride) : NANV;
-        float c = f_c ? slot_lane(t, count, f_c->index + s * f_c->stride) : NANV;
+        float p = f_p && s < f_p->count ? slot_lane(t, count, f_p->index + s * f_p->stride) : NANV;
+        float v = f_v && s < f_v->count ? slot_lane(t, count, f_v->index + s * f_v->stride) : NANV;
+        float c = f_c && s < f_c->count ? slot_lane(t, count, f_c->index + s * f_c->stride) : NANV;
 
         int present;
         if (L->version == 0x380905) {

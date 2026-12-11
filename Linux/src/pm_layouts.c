@@ -713,10 +713,10 @@ static const pm_field_t vangogh_fields[] = {
     F0(PM_M_UCLK, 240, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x3C0)"),
     F0(PM_M_MCLK, 241, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x3C4)"),
     F0(PM_M_VSOC, 104, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1A0)"),
-    FA(PM_M_CORE_POWER,   142, 2, PM_U_W,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x238)"),
-    FA(PM_M_CORE_VOLTAGE, 146, 2, PM_U_V,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x248)"),
-    FA(PM_M_CORE_TEMP,    150, 2, PM_U_C,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x258)"),
-    FA(PM_M_CORE_CLK,     162, 2, PM_U_GHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x288)"),
+    FA(PM_M_CORE_POWER,   142, 4, PM_U_W,   1.0f, PM_CANDIDATE, SRC_ZM " (0x238)"),
+    FA(PM_M_CORE_VOLTAGE, 146, 4, PM_U_V,   1.0f, PM_CANDIDATE, SRC_ZM " (0x248)"),
+    FA(PM_M_CORE_TEMP,    150, 4, PM_U_C,   1.0f, PM_CANDIDATE, SRC_ZM " (0x258)"),
+    FA(PM_M_CORE_CLK,     162, 4, PM_U_GHZ, 1.0f, PM_CANDIDATE, SRC_ZM " (0x288)"),
 };
 
 /* Rembrandt (ZS clocks + ZM per-core; 450005 clocks shifted per ZS) */
@@ -889,7 +889,7 @@ static const pm_layout_t g_layouts[] = {
     LAYOUT(0x380705, 0x8F0, "Vermeer / Chagall", "Vermeer",
            8, 16, zen3_multi_fields, "clocks/rails only"),
     LAYOUT(0x3F0000, 0x7AC, "Van Gogh (Steam Deck)", "Van Gogh",
-           2, 2, vangogh_fields, "ZS clocks (unverified there) + ZM per-core"),
+           4, 4, vangogh_fields, "ZS clocks; ZM four-core geometry candidate, not hardware-validated"),
     LAYOUT(0x400001, 0x910, "Cezanne 01-rev", "Cezanne",
            8, 8, cezanne_400001_fields, "clocks/vddp only; ZM 01-rev per-core "
            "(0x304/0x324/0x344/0x3A4) — single-sourced, not mapped"),

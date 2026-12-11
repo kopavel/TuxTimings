@@ -18,7 +18,7 @@ build() {
     # Run clean and build in separate make invocations to avoid
     # parallel builds (`MAKEFLAGS=-j…`) deleting objects while linking.
     make clean-app
-    make all
+    make ARCHFLAGS='-march=x86-64-v3 -mclflushopt' all
 }
 
 package_tuxtimings() {
@@ -92,8 +92,8 @@ LAUNCHER
 
 package_tuxtimings-dkms() {
     pkgdesc="DKMS kernel modules for TuxTimings (aod-voltages, tuxbench)"
-    depends=('dkms' 'linux-headers')
-    optdepends=('clang: required if your kernel was built with Clang (CachyOS, etc)')
+    depends=('dkms')
+    optdepends=('linux-headers: headers for your kernel' 'clang: required if your kernel was built with Clang (CachyOS, etc)')
     install=tuxtimings-dkms.install
 
     cd "$startdir/Linux"
@@ -110,8 +110,8 @@ package_tuxtimings-dkms() {
     local tb_ver
     tb_ver=$(grep '^PACKAGE_VERSION=' src/tuxbench/dkms.conf | cut -d= -f2 | tr -d '"')
     install -dm755 "$pkgdir/usr/src/tuxbench-$tb_ver"
-    install -Dm644 src/tuxbench/tuxbench.c   "$pkgdir/usr/src/tuxbench-$tb_ver/tuxbench.c"
-    install -Dm644 src/tuxbench/tuxbench.h   "$pkgdir/usr/src/tuxbench-$tb_ver/tuxbench.h"
-    install -Dm644 src/tuxbench/Makefile     "$pkgdir/usr/src/tuxbench-$tb_ver/Makefile"
-    install -Dm644 src/tuxbench/dkms.conf    "$pkgdir/usr/src/tuxbench-$tb_ver/dkms.conf"
+    local f
+    for f in tb_main.c tb_avx2.c tb_avx2.h tuxbench.h Makefile dkms.conf; do
+        install -Dm644 "src/tuxbench/$f" "$pkgdir/usr/src/tuxbench-$tb_ver/$f"
+    done
 }

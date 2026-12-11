@@ -18,6 +18,7 @@
 #include <glob.h>
 #include <math.h>
 #include <errno.h>
+#include <signal.h>
 
 #define SMU_PATH "/sys/kernel/ryzen_smu_drv"
 
@@ -85,9 +86,9 @@ static int parse_force_id(const char *value, char *out, size_t outsz)
 /* ── Cached static data ─────────────────────────────────────────────── */
 static int  s_cached_static = 0;
 static int  s_physical_cores = -1;
-static int  s_loaded_aod_voltages = 0;
-static int  s_loaded_ryzen_smu    = 0;
-static int  s_loaded_tuxbench     = 0;
+static volatile sig_atomic_t s_loaded_aod_voltages = 0;
+static volatile sig_atomic_t s_loaded_ryzen_smu    = 0;
+static volatile sig_atomic_t s_loaded_tuxbench     = 0;
 static char s_processor_name[STR_LEN];
 static char s_board_product[STR_LEN];
 static char s_bios_version[STR_LEN];
@@ -192,23 +193,28 @@ static void parse_dmidecode_processor(void)
     free(out);
 }
 
+static void dmi_string(const char *keyword, char *buf, size_t sz)
+{
+    char cmd[128];
+    snprintf(cmd, sizeof(cmd), "dmidecode -s %s 2>/dev/null", keyword);
+    buf[0] = '\0';
+    char *out = run_command(cmd);
+    if (!out) return;
+    char *save = NULL;
+    for (char *line = strtok_r(out, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        while (*line == ' ' || *line == '\t') line++;
+        if (*line == '\0' || *line == '#') continue;
+        snprintf(buf, sz, "%s", line);
+        break;
+    }
+    free(out);
+}
+
 static void parse_dmidecode_board(void)
 {
-    char *out = run_command("dmidecode -s baseboard-product-name");
-    if (out) { snprintf(s_board_product, STR_LEN, "%s", out); free(out); }
-    /* trim trailing newline */
-    char *nl = strchr(s_board_product, '\n');
-    if (nl) *nl = '\0';
-
-    out = run_command("dmidecode -s bios-version");
-    if (out) { snprintf(s_bios_version, STR_LEN, "%s", out); free(out); }
-    nl = strchr(s_bios_version, '\n');
-    if (nl) *nl = '\0';
-
-    out = run_command("dmidecode -s bios-release-date");
-    if (out) { snprintf(s_bios_date, STR_SHORT, "%s", out); free(out); }
-    nl = strchr(s_bios_date, '\n');
-    if (nl) *nl = '\0';
+    dmi_string("baseboard-product-name", s_board_product, sizeof(s_board_product));
+    dmi_string("bios-version",           s_bios_version,  sizeof(s_bios_version));
+    dmi_string("bios-release-date",      s_bios_date,     sizeof(s_bios_date));
 }
 
 static uint64_t parse_capacity(const char *val)
@@ -650,12 +656,14 @@ static void apply_per_core_temps_hwmon(smu_metrics_t *m)
 
 static void read_spd_temps(smu_metrics_t *m)
 {
-    /* Try hwmon entries named spd5118 */
+    struct { uint32_t key; float c; } found[16];
+    int nfound = 0;
+
+    m->spd_temps_count = 0;
     DIR *hwmon = opendir("/sys/class/hwmon");
     if (!hwmon) return;
     struct dirent *ent;
-    m->spd_temps_count = 0;
-    while ((ent = readdir(hwmon)) && m->spd_temps_count < MAX_MODULES) {
+    while ((ent = readdir(hwmon)) && nfound < 16) {
         if (ent->d_name[0] == '.') continue;
         char namepath[640], name[64];
         snprintf(namepath, sizeof(namepath), "/sys/class/hwmon/%s/name", ent->d_name);
@@ -669,13 +677,38 @@ static void read_spd_temps(smu_metrics_t *m)
 
         char tpath[640];
         snprintf(tpath, sizeof(tpath), "/sys/class/hwmon/%s/temp1_input", ent->d_name);
+        if (!file_exists(tpath)) continue;
         int raw = read_int_file(tpath);
-        if (raw == 0) continue;
+        if (raw == 0) continue;     /* read failed (e.g. device suspended) */
         float c = raw / 1000.0f;
-        if (c >= 0.0f && c <= 150.0f)
-            m->spd_temps_c[m->spd_temps_count++] = c;
+        if (c < 0.0f || c > 150.0f) continue;
+
+        /* device -> .../i2c-<bus>/<bus>-<addr hex> */
+        char devpath[640], target[640];
+        uint32_t key = 0xFFFFFFFFu;
+        snprintf(devpath, sizeof(devpath), "/sys/class/hwmon/%s/device", ent->d_name);
+        ssize_t tl = readlink(devpath, target, sizeof(target) - 1);
+        if (tl > 0) {
+            target[tl] = '\0';
+            const char *base = strrchr(target, '/');
+            unsigned bus, addr;
+            if (base && sscanf(base + 1, "%u-%x", &bus, &addr) == 2)
+                key = (bus << 16) | (addr & 0xFFFF);
+        }
+        found[nfound].key = key;
+        found[nfound].c = c;
+        nfound++;
     }
     closedir(hwmon);
+
+    for (int i = 1; i < nfound; i++) {
+        __typeof__(found[0]) v = found[i];
+        int j = i - 1;
+        while (j >= 0 && found[j].key > v.key) { found[j + 1] = found[j]; j--; }
+        found[j + 1] = v;
+    }
+    for (int i = 0; i < nfound && m->spd_temps_count < MAX_MODULES; i++)
+        m->spd_temps_c[m->spd_temps_count++] = found[i].c;
 }
 
 /* ── Fan names from lm-sensors config (optional) ──────────────────────
@@ -1666,7 +1699,7 @@ void backend_cleanup(void)
     dram_smn_close();
     const char *rm = access("/usr/bin/rmmod", X_OK) == 0 ? "/usr/bin/rmmod" :
                      access("/sbin/rmmod",    X_OK) == 0 ? "/sbin/rmmod"    :
-                                                           "/usr/bin/rmmod";
+                                                           "/usr/sbin/rmmod";
 
     /* Use fork+execl: safe from both normal exit and signal handlers.
      * system()/popen() are not async-signal-safe and silently fail in signals. */

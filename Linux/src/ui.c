@@ -118,17 +118,12 @@ static void load_css(void)
 
 static void prefer_dark_theme(void)
 {
+    /* Match the fork's TuxTimings Original theme, including the native
+     * GTK decorations inherited from the desktop theme. */
     GtkSettings *settings = gtk_settings_get_default();
     if (!settings) return;
-    GObjectClass *klass = G_OBJECT_GET_CLASS(settings);
-    GParamSpec *ps = g_object_class_find_property(klass, "gtk-interface-color-scheme");
-    if (ps && (ps->flags & G_PARAM_WRITABLE)) {
-        g_object_set(settings, "gtk-interface-color-scheme", 2 /* GTK_INTERFACE_COLOR_SCHEME_DARK */, NULL);
-        return;
-    }
-    ps = g_object_class_find_property(klass, "gtk-application-prefer-dark-theme");
-    if (ps && (ps->flags & G_PARAM_WRITABLE))
-        g_object_set(settings, "gtk-application-prefer-dark-theme", TRUE, NULL);
+    gtk_settings_reset_property(settings, "gtk-theme-name");
+    g_object_set(settings, "gtk-application-prefer-dark-theme", TRUE, NULL);
 }
 
 /* ── HiDPI fix for running elevated via pkexec ──────────────────────────

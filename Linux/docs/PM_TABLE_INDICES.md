@@ -8,7 +8,7 @@
 > indices 2/8/63 are PPT/TDC/EDC limits, 9 their currents, 10 the thermal
 > limit; 301..316 are per-core power (W).
 
-This file documents the PM table indices used in `Linux/src/pm_table.c`. Indices are zero-based entries in the SMU PM table float array.
+This file preserves historical upstream mapping notes for provenance only. Several entries below are obsolete or rejected; they must not be used to implement or validate the current decoder. For authoritative exact-version layouts and confidence, consult [`SMU_PM_TABLE_MAP.md`](SMU_PM_TABLE_MAP.md) and `Linux/src/pm_layouts.c`. Indices are zero-based entries in the SMU PM table float array. There is no family fallback for unknown versions.
 
 ---
 

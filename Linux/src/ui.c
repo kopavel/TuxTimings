@@ -1975,7 +1975,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     /* Window */
     w->window = gtk_application_window_new(app);
     gtk_window_set_title(GTK_WINDOW(w->window), "TuxTimings");
-    gtk_window_set_default_size(GTK_WINDOW(w->window), 760, 820);
+    gtk_window_set_default_size(GTK_WINDOW(w->window), 760, 960);
     gtk_window_set_resizable(GTK_WINDOW(w->window), TRUE);
     gtk_widget_set_size_request(GTK_WIDGET(w->window), 640, 640);
 

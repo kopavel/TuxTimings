@@ -741,7 +741,7 @@ static void test_all_legacy_scalar_maps(void)
         LEGACY_SCALAR(0x540104, 268, vddp, 1.1f, false),
         LEGACY_SCALAR(0x540104, 271, vcore, 1.1f, true),
         LEGACY_SCALAR(0x540104, 275, vid, 1.1f, true),
-        LEGACY_SCALAR(0x540104, 3, ppt_w, 45.0f, true),
+        LEGACY_SCALAR(0x540104, 3, ppt_w, 45.0f, false),
         /* RAPHAEL_540004 */
         LEGACY_SCALAR(0x540004, 11, iod_hotspot_c, 45.0f, 2),
         LEGACY_SCALAR(0x540004, 56, vdd_misc, 1.1f, true),
@@ -754,13 +754,13 @@ static void test_all_legacy_scalar_maps(void)
         LEGACY_SCALAR(0x540004, 268, vddp, 1.1f, false),
         LEGACY_SCALAR(0x540004, 271, vcore, 1.1f, true),
         LEGACY_SCALAR(0x540004, 275, vid, 1.1f, true),
-        LEGACY_SCALAR(0x540004, 3, ppt_w, 45.0f, true),
+        LEGACY_SCALAR(0x540004, 3, ppt_w, 45.0f, false),
         /* MATISSE_240903 */
         LEGACY_SCALAR(0x240903, 48, fclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x240903, 50, uclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x240903, 51, mclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x240903, 44, vsoc, 1.1f, 2),
-        LEGACY_SCALAR(0x240903, 125, vddp, 1.1f, 2),
+        LEGACY_SCALAR(0x240903, 125, vddp, 1.1f, false),
         LEGACY_SCALAR(0x240903, 126, vddg_iod, 1.1f, false),
         LEGACY_SCALAR(0x240903, 39, vcore, 1.1f, true),
         LEGACY_SCALAR(0x240903, 10, vid, 1.1f, true),
@@ -771,7 +771,7 @@ static void test_all_legacy_scalar_maps(void)
         LEGACY_SCALAR(0x240803, 50, uclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x240803, 51, mclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x240803, 44, vsoc, 1.1f, 2),
-        LEGACY_SCALAR(0x240803, 125, vddp, 1.1f, 2),
+        LEGACY_SCALAR(0x240803, 125, vddp, 1.1f, false),
         LEGACY_SCALAR(0x240803, 126, vddg_iod, 1.1f, false),
         LEGACY_SCALAR(0x240803, 40, vcore, 1.1f, true),
         LEGACY_SCALAR(0x240803, 10, vid, 1.1f, true),
@@ -975,8 +975,36 @@ static void test_cross_audit_offsets(void)
     EXPECT(fabsf(m.vddp-1.05f)<0.001f && fabsf(m.vsoc-1.2f)<0.001f,"Phoenix 0009 exact rails");
 }
 
+static void test_audited_rail_offsets(void)
+{
+    const struct { uint32_t version; int soc, vddp; } cases[] = {
+        {0x380804, 45, 137},
+        {0x380805, 45, 137},
+        {0x380904, 45, 137},
+        {0x380905, 45, 137},
+        {0x240803, 45, 125},
+        {0x240903, 45, 125},
+        {0x400005, 103, 565},
+        {0x370003, 102, 529},
+        {0x370004, 102, 529},
+        {0x370005, 102, 539},
+        {0x540004, 52, 268},
+    };
+    float table[1024];
+    smu_metrics_t normal;
+    for (unsigned i=0;i<sizeof(cases)/sizeof(cases[0]);i++) {
+        memset(table,0,sizeof(table));
+        table[cases[i].soc]=1.15f;
+        table[cases[i].vddp]=0.95f;
+        pm_table_read(cases[i].version,table,1024,8,&normal);
+        EXPECT(fabsf(normal.vsoc-1.15f)<0.001f,"audited VSOC %x",cases[i].version);
+        EXPECT(fabsf(normal.vddp-0.95f)<0.001f,"audited VDDP %x",cases[i].version);
+    }
+}
+
 int main(void)
 {
+    test_audited_rail_offsets();
     test_cross_audit_offsets();
     test_rejected_legacy_mappings();
     test_all_legacy_core_maps();

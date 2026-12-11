@@ -461,6 +461,8 @@ void pm_debug_emit(pm_out_fn out, void *ctx, uint32_t version,
     out(ctx, "Layout: %s (%s)\n", L->name, L->family);
     out(ctx, "PM Table: 0x%08X\n", L->version);
     out(ctx, "Size: %u bytes expected\n", L->size_bytes);
+    if (count > 0 && (size_t)count * sizeof(float) != L->size_bytes)
+        out(ctx, "WARNING: actual table size %zu bytes differs; fields bounds-checked individually\n", (size_t)count * sizeof(float));
 
     int refused = 0;
     if (table && count > 0) {

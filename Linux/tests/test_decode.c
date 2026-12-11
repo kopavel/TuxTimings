@@ -896,7 +896,7 @@ static void test_all_legacy_core_maps(void)
         {0x540104,8,293,301,309,317},
         {0x380905,8,172,180,188,212},
         {0x400005,8,200,208,216,240},
-        {0x240903,8,147,155,163,-1},
+        {0x240903,8,147,155,163,187},
         {0x370003,8,192,200,208,232},
         {0x370005,8,199,207,215,239},
         {0x1E0004,4,96,104,108,-1},
@@ -1059,8 +1059,38 @@ static void test_registry_invariants(void)
     }
 }
 
+static void test_remaining_conflicts(void)
+{
+    const pm_layout_t *L = pm_layout_lookup(0x380905);
+    int rejected=0;
+    for (size_t i=0;i<L->field_count;i++) {
+        const pm_field_t *f=&L->fields[i];
+        if ((f->metric==PM_M_PPT_CURRENT || f->metric==PM_M_IOD_HOTSPOT) &&
+            f->confidence==PM_REJECTED) rejected++;
+    }
+    EXPECT(rejected==2,"exact Vermeer rejected identities");
+    float table[1024]={0};
+    smu_metrics_t normal, uv;
+    table[61]=1.05f;
+    pm_table_read(0x1E0004,table,1024,4,&normal);
+    pm_table_read_unverified(0x1E0004,table,1024,&uv);
+    EXPECT(normal.vcore==0 && uv.vcore==0,"Raven ambiguous VCORE excluded");
+    memset(table,0,sizeof(table));
+    for (int j=0;j<8;j++) {
+        table[147+j]=2.0f;
+        table[155+j]=1.0f;
+        table[163+j]=40.0f;
+        table[187+j]=3.5f;
+    }
+    int refused=0;
+    pm_table_decode(0x240803,table,1024,16,&normal,&refused);
+    EXPECT(refused && normal.core_voltages_count==0 && normal.core_clocks_count==0,
+           "Matisse dual CCD refuses undocumented geometry");
+}
+
 int main(void)
 {
+    test_remaining_conflicts();
     test_registry_invariants();
     test_raphael_profile_registry();
     test_audited_rail_offsets();

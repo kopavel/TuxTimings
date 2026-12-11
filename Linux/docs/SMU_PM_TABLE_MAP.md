@@ -210,6 +210,14 @@ Synthetic tests establish decoder behavior, not sensor identity.
 Unverified lanes cannot influence trusted core topology; zero power or clock
 alone does not imply a fused slot outside the strict 0x380905 layout.
 
+## Remaining unresolved mappings (audit disposition)
+
+- Vermeer 380905: PPT at 1 and IOD at 11 are rejected for this exact revision. Earlier versions retain diagnostic conflicts; do not extrapolate the 5600X results to other revisions.
+- Matisse 240903: ZM publishes clock base 187 for the single-CCD family. Lack of a legacy mapping is not conflicting evidence. Documented only.
+- Matisse 240803: second-CCD block geometry remains unresolved. Candidate raw slots are not numbered physical cores. Trusted core decoding refuses incomplete geometry.
+- Matisse IOD 11 and Raven 1E0004 VCORE 61 remain diagnostic conflicts: no exact independent sensor evidence. Do not select an arbitrary winner.
+- GN 620105 CC6 remains candidate, and Raphael rail/clock ambiguities remain documented in their respective sections.
+
 ## Required real-hardware validation (promote documented → confirmed)
 
 1. 0x620105 residency lane order (conflict #9) — pin-a-core load dataset.
@@ -423,7 +431,7 @@ alone does not imply a fused slot outside the strict 0x380905 layout.
 | Core Power | 147 | 0x24C | 8 | documented | SRC_ZS " (0x24C); " SRC_ZM " (0x24C)" |
 | Core Voltage | 155 | 0x26C | 8 | documented | SRC_ZM " (0x26C)" |
 | Core Temp | 163 | 0x28C | 8 | documented | SRC_ZM " (0x28C)" |
-| Core Clock | 187 | 0x2EC | 8 | CONFLICTED | SRC_ZM " (0x2EC)", "author did not map Matisse clocks; ZM base sits past 8-lane temp block" |
+| Core Clock | 187 | 0x2EC | 8 | documented | ZM single-CCD family layout; physical validation outstanding |
 
 ### `0x002D0008` — Milan / Chagall multi-CCD
 
@@ -654,9 +662,9 @@ alone does not imply a fused slot outside the strict 0x380905 layout.
 
 | Metric | Index | Byte offset | Lanes | Confidence | Source / note |
 |---|---:|---:|---:|---|---|
-| PPT Current | 1 | 0x004 | 1 | CONFLICTED | SRC_TX,  "GN measured index 1 = socket power (RAPL-corroborated) on 0x380905" |
+| PPT Current | 1 | 0x004 | 1 | REJECTED | GN RAPL validates socket power; PPT not established |
 | VID (Aggregate) | 10 | 0x028 | 1 | CANDIDATE | SRC_TX " (legacy ZenStates port)" |
-| IOD Hotspot? | 11 | 0x02C | 1 | CONFLICTED | SRC_TX,  "0x380905 real fixture reads 1.09 V; identity on other revisions unverified" |
+| IOD Hotspot? | 11 | 0x02C | 1 | REJECTED | exact fixture reads 1.09 V, not temperature |
 | Socket Power | 29 | 0x074 | 1 | CANDIDATE | SRC_TX |
 | FCLK | 48 | 0x0C0 | 1 | documented | SRC_ZS " (0xC0); " SRC_LH "; " SRC_TX |
 | UCLK | 50 | 0x0C8 | 1 | documented | SRC_ZS " (0xC8); " SRC_LH "; " SRC_TX |

@@ -406,7 +406,19 @@ static const pm_field_t vermeer_904_fields[] = {
  * 15-snapshot) mapping in the wild: gnr-smu's 5600X profile. Fused-slot
  * detection is enforced by the decoder (fail closed). */
 static const pm_field_t vermeer_905_fields[] = {
-    VERMEER_GLOBALS,
+    F0C(PM_M_PPT_CURRENT, 1, PM_U_W, 1.0f, PM_REJECTED, SRC_TX,
+        "GN RAPL package comparison: index 1 is socket power, PPT identity unvalidated"), 
+    F0(PM_M_VID_AGG, 10, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX " (legacy ZenStates port)"), 
+    F0C(PM_M_IOD_HOTSPOT, 11, PM_U_C, 1.0f, PM_REJECTED, SRC_TX,
+        "real 0x380905 fixture reads 1.09 V, not temperature"), 
+    F0(PM_M_SOCKET_POWER, 29, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX), 
+    F0(PM_M_FCLK, 48, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xC0); " SRC_LH "; " SRC_TX), 
+    F0(PM_M_UCLK, 50, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xC8); " SRC_LH "; " SRC_TX), 
+    F0(PM_M_MCLK, 51, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xCC); " SRC_LH "; " SRC_TX), 
+    F0(PM_M_VSOC, 45, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS), 
+    F0(PM_M_VDDP, 137, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x224); " SRC_TX), 
+    F0(PM_M_VDDG_IOD, 138, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x228); " SRC_TX), 
+    F0(PM_M_VDDG_CCD, 139, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x22C); " SRC_TX),
     F0C(PM_M_SOCKET_POWER, 1, PM_U_W, 1.0f, PM_CONFIRMED, SRC_GN,
         "validated against RAPL package power"),
     F0C(PM_M_VCORE, 39, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX, NULL),
@@ -445,7 +457,7 @@ static const pm_field_t cezanne_fields[] = {
 
 #define MATISSE_GLOBALS \
     F0C(PM_M_IOD_HOTSPOT, 11, PM_U_C, 1.0f, PM_CONFLICTED, SRC_TX, \
-        "zone-0 pair pattern (GN): 10/11 = thm/tctl"), \
+        "no exact Matisse temperature evidence; other families do not establish this identity"), \
     F0(PM_M_PPT_CURRENT, 1, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX), \
     F0(PM_M_VID_AGG, 10, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX), \
     F0(PM_M_SOCKET_POWER, 29, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX), \
@@ -463,8 +475,8 @@ static const pm_field_t matisse_8_fields[] = {
        SRC_ZS " (0x24C); " SRC_ZM " (0x24C)"),
     FA(PM_M_CORE_VOLTAGE, 155, 8, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x26C)"),
     FA(PM_M_CORE_TEMP,    163, 8, PM_U_C, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x28C)"),
-    FAC(PM_M_CORE_CLK,    187, 8, PM_U_GHZ, 1.0f, PM_CONFLICTED, SRC_ZM " (0x2EC)",
-        "author did not map Matisse clocks; ZM base sits past 8-lane temp block"),
+    FAC(PM_M_CORE_CLK, 187, 8, PM_U_GHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x2EC)",
+        "ZM family layout for single CCD; exact-version physical confirmation outstanding"),
 };
 
 static const pm_field_t matisse_16_fields[] = {
@@ -830,7 +842,7 @@ static const pm_layout_t g_layouts[] = {
            8, 8, renoir_370005_fields,
            "vsoc/vddp conflicted; size: ZS 0x8C8 vs ZM 0x8C8, RyzenAdj 0x8C8"),
     LAYOUT(0x240903, 0x518, "Matisse Single-CCD (3600/3700X/3800X)", "Matisse",
-           8, 8, matisse_8_fields, "vsoc/vddp/iod conflicted"),
+           8, 8, matisse_8_fields, "ZS rails; ZM single-CCD arrays; IOD unresolved"),
     LAYOUT(0x240803, 0x7E4, "Matisse Dual-CCD (3900X/3950X)", "Matisse",
            8, 16, matisse_16_fields,
            "per-core blocks 8 lanes/CCD — dual-CCD block stride not published"),

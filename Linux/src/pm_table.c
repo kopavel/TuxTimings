@@ -292,7 +292,7 @@ const pm_layout_t *pm_table_decode(uint32_t version, const float *table, int cou
         case PM_M_CORE_TEMP:    dst = out->core_temps_c;    dst_count = &out->core_temps_count; break;
         case PM_M_CORE_CLK:     dst = out->core_clocks_ghz; dst_count = &out->core_clocks_count; break;
         case PM_M_CORE_BOOST_LIM:
-            if ((version != 0x00620205 && version != 0x00540104) || f->confidence != PM_CONFIRMED) continue;
+            if ((version != 0x00620205 && version != 0x00540104) || (f->confidence != PM_CONFIRMED && f->confidence != PM_SOURCE_DOCUMENTED)) continue;
             dst = out->core_fmax_ghz; dst_count = &out->core_fmax_count; break;
         case PM_M_CORE_C0:      dst = out->core_c0_pct;     dst_count = &out->core_c0_count; break;
         case PM_M_CORE_CC1:     dst = out->core_cc1_pct;    dst_count = &out->core_cc1_count; break;
@@ -408,7 +408,8 @@ void pm_table_read_unverified(uint32_t version, const float *table, int count,
         case PM_M_PPT_CURRENT: case PM_M_VID_AGG: case PM_M_VSOC:
         case PM_M_VDDP: case PM_M_UCLK: case PM_M_MCLK: case PM_M_IOD_HOTSPOT:
         case PM_M_VCORE: case PM_M_VDDG_IOD: case PM_M_VDDG_CCD:
-        case PM_M_SOCKET_POWER: case PM_M_VDD_MISC: {
+        case PM_M_SOCKET_POWER: case PM_M_VDD_MISC:
+        case PM_M_SVI3_VDD_TEMP: case PM_M_SVI3_SOC_TEMP: case PM_M_SVI3_MISC_TEMP: {
             float v = table[f->index] * f->scale;
             if (scalar_ok(f->metric, v)) apply_scalar(out, f->metric, v);
             break;

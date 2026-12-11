@@ -1002,6 +1002,30 @@ static void test_audited_rail_offsets(void)
     }
 }
 
+static void test_raphael_profile_registry(void)
+{
+    const pm_layout_t *L = pm_layout_lookup(0x540104);
+    const int metrics[] = {PM_M_CORE_VOLTAGE, PM_M_CORE_TEMP, PM_M_CORE_CLK,
+        PM_M_CORE_EFF_CLK, PM_M_CORE_C0};
+    const int bases[] = {301,309,317,325,333};
+    for (unsigned j=0;j<sizeof(metrics)/sizeof(metrics[0]);j++) {
+        bool found=false;
+        for (size_t i=0;i<L->field_count;i++) {
+            const pm_field_t *f=&L->fields[i];
+            if (f->metric==metrics[j] && f->index==bases[j] &&
+                f->count==8 && f->confidence==PM_CONFIRMED) found=true;
+        }
+        EXPECT(found,"profile validated block %d",bases[j]);
+    }
+    float table[426]={0};
+    smu_metrics_t normal, uv;
+    table[26]=88; table[61]=150;
+    pm_table_read(0x540104,table,426,8,&normal);
+    pm_table_read_unverified(0x540104,table,426,&uv);
+    EXPECT(normal.has_socket_power && normal.package_power_w==88,"Raphael socket power 26");
+    EXPECT(!normal.has_edc_limit && !uv.has_edc_limit,"EDC candidate not promoted");
+}
+
 static void test_registry_invariants(void)
 {
     EXPECT(pm_layout_count() == 85, "expected registry coverage");
@@ -1030,6 +1054,7 @@ static void test_registry_invariants(void)
 int main(void)
 {
     test_registry_invariants();
+    test_raphael_profile_registry();
     test_audited_rail_offsets();
     test_cross_audit_offsets();
     test_rejected_legacy_mappings();

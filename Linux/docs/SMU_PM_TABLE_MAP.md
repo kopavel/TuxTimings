@@ -1261,13 +1261,20 @@ alone does not imply a fused slot outside the strict 0x380905 layout.
 | UCLK | 74 | 0x128 | 1 | documented | SRC_ZS, "published ZS order; 2:1 untested" |
 | MCLK | 78 | 0x138 | 1 | documented | SRC_ZS, "published ZS order; 2:1 untested" |
 | CLDO_VDDP | 268 | 0x430 | 1 | documented | SRC_ZS " (0x430); " SRC_TX " 1.0.6" |
+| Socket Power | 26 | 0x068 | 1 | documented | SRC_ZM; SRC_RAP7700; rail sum plus 2 W |
+| CPU Rail Power | 20 | 0x050 | 1 | **confirmed** | equals 49 |
+| SoC Rail Power | 21 | 0x054 | 1 | **confirmed** | equals 54 |
+| VDDIO Mem Power | 22 | 0x058 | 1 | CANDIDATE | equals MISC power 59; rail identity not independently established |
+| VDD_18 Power | 23 | 0x05C | 1 | CANDIDATE | physical rail unverified |
+| EDC Limit | 61 | 0x0F4 | 1 | CANDIDATE | constant 150; no limit sweep |
+| Boost Limit | 365 | 0x5B4 | 8 | documented | fixed 5.35 GHz in both runs |
 | VCORE | 271 | 0x43C | 1 | CANDIDATE | SRC_TX |
 | Core Power | 293 | 0x494 | 8 | documented | SRC_ZM " (0x494)" |
-| Core Voltage | 301 | 0x4B4 | 8 | documented | SRC_TX "; " SRC_ZM " (0x4B4)" |
-| Core Temp | 309 | 0x4D4 | 8 | documented | SRC_TX "; " SRC_ZM " (0x4D4)" |
-| Core Clock | 317 | 0x4F4 | 8 | documented | SRC_TX "; " SRC_ZM " (0x4F4)" |
-| Core Eff. Clock | 325 | 0x514 | 8 | documented | SRC_ZM " (0x514)" |
-| C0 Residency | 333 | 0x534 | 8 | documented | SRC_ZM " (0x534)" |
+| Core Voltage | 301 | 0x4B4 | 8 | **confirmed** | SRC_TX "; " SRC_ZM " (0x4B4)"; SRC_RAP7700 |
+| Core Temp | 309 | 0x4D4 | 8 | **confirmed** | SRC_TX "; " SRC_ZM " (0x4D4)"; SRC_RAP7700 |
+| Core Clock | 317 | 0x4F4 | 8 | **confirmed** | SRC_TX "; " SRC_ZM " (0x4F4)"; SRC_RAP7700 |
+| Core Eff. Clock | 325 | 0x514 | 8 | **confirmed** | SRC_ZM " (0x514)"; SRC_RAP7700 |
+| C0 Residency | 333 | 0x534 | 8 | **confirmed** | SRC_ZM " (0x534)"; SRC_RAP7700 |
 | CC1 Residency | 341 | 0x554 | 8 | documented | SRC_ZM " (0x554)" |
 | CC6 Residency | 349 | 0x574 | 8 | documented | SRC_ZM " (0x574)" |
 
@@ -1294,6 +1301,19 @@ SVI3: indices 49/54/59 equal 20/21/22 respectively in both snapshots. SoC and MI
 | 389–396 | 28.3–385.3 | 21.2–206.5 | Unknown per-core block |
 
 Temperature, Fmax and unknown blocks remain candidates only. UCLK/MCLK remain ambiguous (74 and 78 both 3100 MHz in both snapshots). FCLK changes from 1860 to 2000 MHz. SoC setpoint versus measured rail and VDDP 268/269 remain unresolved. Next: collect PM Profiler workload report and independent temperature/clock readings; use 2:1 memory controller configuration if available.
+
+
+#### Controlled profiler cross-audit (2026-12-03)
+
+Source: [issue #6 profiler archive](https://github.com/user-attachments/files/35820620/tmp.zip), G2RSZ3 (222 rows) and QX0SZ3 (226 rows), each 19 phases, exact 0x540104. Decode hex words as IEEE-754 binary32. Compare per-phase median lane maxima with pinned core; do not treat two runs on the same machine as independent hardware.
+
+- Tctl 11 vs hwmon: Pearson r 0.959/0.953, MAE 1.313/1.439 C. Transient maximum errors 11.00/12.24 C.
+- Voltage 301, temperature 309, frequency 317, effective-frequency 325 and C0 333 identify 16/16 pinned core phases. Power 293 identifies 14/16 (core 0/1 reversed in QX0SZ3). Keep power documented.
+- Effective frequency minus frequency times C0/100: median absolute error 0.00890/0.01054 GHz; 95th percentile 0.09589/0.09260 GHz. Timing-window mismatch remains possible.
+- Residency sums: maximum deviation 1.240/0.326 percentage points. CC1 vs CC6 labels remain documented only.
+- 20=49, 21=54, 22=59 exactly in all 448 samples. SoC V*I error <=0.037%; MISC <=0.0012%. VDD median relative error <0.026%, transient maximum 29.48%; not independent instrumentation.
+- 26 tracks PPT (r >0.9989) and equals sum(20..23)+2 W within 0.00016 W. Documented socket power, not RAPL-confirmed. 365..372 fixed near 5.35 GHz. EDC 61=150 is a candidate only.
+- 74=78=3100 MHz in both runs; 268=0.94717 V and 269 approximately 0.85 V. No 2:1 or voltage sweep: do not promote UCLK/MCLK or VDDP. FCLK matches capture header (2000 MHz).
 
 
 ### `0x00540105` — Raphael Single-CCD / Dragon Range

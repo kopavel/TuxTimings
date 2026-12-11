@@ -27,12 +27,14 @@ static const char *css_data =
     ".section-box { background-color: #161B22; border-radius: 6px; padding: 8px; }\n"
     "notebook { background: transparent; }\n"
     "notebook > header { background: transparent; border-bottom: 1px solid #30363D; }\n"
-    "notebook > header > tabs > tab { color: #8B949E; background: transparent; padding: 6px 16px; font-size: 0.9em; }\n"
-    "notebook > header > tabs > tab:checked { color: #E6EDF3; border-bottom: 2px solid #3FB950; }\n"
+    "notebook > header > tabs > tab { color: #8B949E; background: transparent; background-image: none; box-shadow: none; border-top: 2px solid transparent; border-bottom: 2px solid transparent; padding: 6px 16px; font-size: 0.9em; }\n"
+    "notebook > header > tabs > tab:checked { color: #E6EDF3; box-shadow: none; border-top: 2px solid #3FB950; border-bottom: 2px solid #3FB950; }\n"
     "notebook > stack { background: transparent; }\n"
     "button, dropdown > button { background-image: none; box-shadow: none; text-shadow: none; }\n"
     "dropdown { background-color: #161B22; color: #E6EDF3; font-size: 0.9em; }\n"
     "dropdown > button { background-color: #161B22; background-image: none; box-shadow: none; color: #E6EDF3; border: 1px solid #30363D; }\n"
+    "dropdown > button:checked, dropdown > button:active { background-color: #161B22; }\n"
+    "dropdown > button label { color: #3FB950; }\n"
     /* Popover list */
     "popover { background-color: #161B22; background-image: none; color: #E6EDF3; border: 1px solid #30363D; }\n"
     "popover > contents { background-color: #161B22; background-image: none; color: #E6EDF3; box-shadow: none; }\n"
@@ -514,8 +516,8 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
         GtkWidget *g = gtk_grid_new();
         gtk_grid_set_row_spacing(GTK_GRID(g), 2);
         gtk_grid_set_column_spacing(GTK_GRID(g), 8);
-        const char *hdr[] = { "Core", "°C", "OS T0/T1", "MHz", "V", "W", "C0%", "CC6%" };
-        for (int c = 0; c < 8; c++)
+        const char *hdr[] = { "Core", "°C", "OS T0/T1", "MHz", "V", "W", "C0%", "CC1%", "CC6%" };
+        for (int c = 0; c < 9; c++)
             gtk_grid_attach(GTK_GRID(g), make_label(hdr[c], "label"), c, 0, 1, 1);
         for (int i = 0; i < MAX_CORES; i++) {
             char lbl[8];
@@ -529,8 +531,9 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
             gtk_grid_attach(GTK_GRID(g), w->lbl_core_volt[i] = make_value("—"), 4, rr, 1, 1);
             gtk_grid_attach(GTK_GRID(g), w->lbl_core_pw[i]   = make_value("—"), 5, rr, 1, 1);
             gtk_grid_attach(GTK_GRID(g), w->lbl_core_c0[i]   = make_value("—"), 6, rr, 1, 1);
-            gtk_grid_attach(GTK_GRID(g), w->lbl_core_cc6[i]  = make_value("—"), 7, rr, 1, 1);
-            for (int c = 0; c < 8; c++)
+            gtk_grid_attach(GTK_GRID(g), w->lbl_core_cc1[i]  = make_value("—"), 7, rr, 1, 1);
+            gtk_grid_attach(GTK_GRID(g), w->lbl_core_cc6[i]  = make_value("—"), 8, rr, 1, 1);
+            for (int c = 0; c < 9; c++)
                 gtk_widget_set_visible(gtk_grid_get_child_at(GTK_GRID(g), c, rr), FALSE);
         }
         w->cpu_core_volt_rows = 0;
@@ -544,7 +547,7 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
             "• OS T0/T1 — Linux logical CPU load; MHz — SMU or cpufreq",
             "• V, W — per-core voltage and power from the SMU PM table",
             "• C0% — silicon-measured core-awake share (not OS load)",
-            "• CC6% — core deep-sleep share; C0+CC1+CC6 ~= 100%",
+            "• CC1/CC6% — SMU idle residency; N/A if unavailable",
         };
         for (size_t b = 0; b < sizeof(bullets) / sizeof(bullets[0]); b++) {
             GtkWidget *l = make_label(bullets[b], "label");
@@ -1504,11 +1507,11 @@ static void refresh_ui(app_widgets_t *w)
         if (cnt > MAX_CORES) cnt = MAX_CORES;
         for (int i = 0; i < MAX_CORES; i++) {
             gboolean row = (i < cnt);
-            GtkWidget *cells[8] = { w->lbl_core_volt_lbl[i], w->lbl_core_t[i],
+            GtkWidget *cells[9] = { w->lbl_core_volt_lbl[i], w->lbl_core_t[i],
                                     w->lbl_core_load[i],     w->lbl_core_freq[i],
                                     w->lbl_core_volt[i],     w->lbl_core_pw[i],
-                                    w->lbl_core_c0[i],       w->lbl_core_cc6[i] };
-            for (int c = 0; c < 8; c++) gtk_widget_set_visible(cells[c], row);
+                                    w->lbl_core_c0[i],       w->lbl_core_cc1[i], w->lbl_core_cc6[i] };
+            for (int c = 0; c < 9; c++) gtk_widget_set_visible(cells[c], row);
             if (!row) continue;
             if (i < m->core_temps_count && m->core_temps_c[i] > 0.0f)
                 set_label_fmt(w->lbl_core_t[i], "%.1f\xC2\xB0""C",
@@ -1544,6 +1547,10 @@ static void refresh_ui(app_widgets_t *w)
                 set_label_fmt(w->lbl_core_c0[i], "%.0f%%", (double)m->core_c0_pct[i]);
             else
                 set_label_text(w->lbl_core_c0[i], "N/A");
+            if (i < m->core_cc1_count && isfinite(m->core_cc1_pct[i]))
+                set_label_fmt(w->lbl_core_cc1[i], "%.0f%%", (double)m->core_cc1_pct[i]);
+            else
+                set_label_text(w->lbl_core_cc1[i], "N/A");
             if (i < m->core_cc6_count && isfinite(m->core_cc6_pct[i]))
                 set_label_fmt(w->lbl_core_cc6[i], "%.0f%%", (double)m->core_cc6_pct[i]);
             else

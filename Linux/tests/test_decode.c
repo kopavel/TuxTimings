@@ -350,6 +350,9 @@ static void test_pm_gnr620205_golden(void)
            "CCD1 local temperature");
     EXPECT(m.core_res_count == 16, "residency count %d", m.core_res_count);
     for (int i = 0; i < 16; i++) {
+        EXPECT(m.core_c0_pct[i] == t[381+i], "GNR C0 lane %d",i);
+        EXPECT(m.core_cc1_pct[i] == t[397+i], "GNR CC1 lane %d",i);
+        EXPECT(m.core_cc6_pct[i] == t[413+i], "GNR CC6 lane %d",i);
         float sum = m.core_c0_pct[i] + m.core_cc1_pct[i] + m.core_cc6_pct[i];
         EXPECT(sum > 94.0f && sum < 106.0f, "core %d residency sum %.2f", i, sum);
     }

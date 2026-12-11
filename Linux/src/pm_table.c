@@ -74,10 +74,7 @@ static bool lane_ok(uint16_t m, float v)
     case PM_M_CORE_CLK: case PM_M_CORE_BOOST_LIM:
         return v >= 0.0f && v < 10.0f;
     case PM_M_CORE_EFF_CLK: return v >= 0.0f && v < 10.0f;
-    case PM_M_CORE_BOOST_LIM:
-            if ((version != 0x00620205 && version != 0x00540104) || f->confidence != PM_CONFIRMED) continue;
-            dst = out->core_fmax_ghz; dst_count = &out->core_fmax_count; break;
-        case PM_M_CORE_C0: case PM_M_CORE_CC1: case PM_M_CORE_CC6:
+    case PM_M_CORE_C0: case PM_M_CORE_CC1: case PM_M_CORE_CC6:
         return v >= 0.0f && v <= 100.0f;
     case PM_M_CCD_L3_TEMP: case PM_M_CCD_SHARED_TEMP:
         return v > 0.0f && v < 130.0f;
@@ -294,6 +291,9 @@ const pm_layout_t *pm_table_decode(uint32_t version, const float *table, int cou
         case PM_M_CORE_VOLTAGE: dst = out->core_voltages;   dst_count = &out->core_voltages_count; break;
         case PM_M_CORE_TEMP:    dst = out->core_temps_c;    dst_count = &out->core_temps_count; break;
         case PM_M_CORE_CLK:     dst = out->core_clocks_ghz; dst_count = &out->core_clocks_count; break;
+        case PM_M_CORE_BOOST_LIM:
+            if ((version != 0x00620205 && version != 0x00540104) || f->confidence != PM_CONFIRMED) continue;
+            dst = out->core_fmax_ghz; dst_count = &out->core_fmax_count; break;
         case PM_M_CORE_C0:      dst = out->core_c0_pct;     dst_count = &out->core_c0_count; break;
         case PM_M_CORE_CC1:     dst = out->core_cc1_pct;    dst_count = &out->core_cc1_count; break;
         case PM_M_CORE_CC6:     dst = out->core_cc6_pct;    dst_count = &out->core_cc6_count; break;
@@ -484,6 +484,8 @@ static void pm_debug_emit_filtered(pm_out_fn out, void *ctx, uint32_t version,
     out(ctx, "Layout: %s (%s)\n", L->name, L->family);
     out(ctx, "PM Table: 0x%08X\n", L->version);
     out(ctx, "Size: %u bytes expected\n", L->size_bytes);
+    if (count > 0 && (size_t)count * sizeof(float) != L->size_bytes)
+        out(ctx, "WARNING: actual table size %zu bytes differs; fields bounds-checked individually\n", (size_t)count * sizeof(float));
 
     int refused = 0;
     if (table && count > 0) {

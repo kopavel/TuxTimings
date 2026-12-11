@@ -793,7 +793,7 @@ static GtkWidget *build_cpu_tab(app_widgets_t *w)
         gtk_grid_set_row_spacing(GTK_GRID(g), 2);
         gtk_grid_set_column_spacing(GTK_GRID(g), 8);
         const char *hdr[] = { "Core", "°C", "OS T0/T1", "MHz", "V", "W", "C0%", "CC1%", "CC6%" };
-        for (int c = 0; c < 8; c++)
+        for (size_t c = 0; c < G_N_ELEMENTS(hdr); c++)
             gtk_grid_attach(GTK_GRID(g), make_label(hdr[c], "label"), c, 0, 1, 1);
         for (int i = 0; i < MAX_CORES; i++) {
             char lbl[8];

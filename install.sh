@@ -27,7 +27,7 @@ fi
 # Compatible with both dkms 2.x ("name, ver,") and dkms 3.x ("name/ver:")
 _dkms_ver() {
     dkms status "$1" 2>/dev/null \
-        | grep -oP "(?<=$1[/, ])[0-9][0-9.]*" | head -1
+        | grep -oP "(?<=$1/|$1, )[0-9][0-9.]*" | head -1
 }
 
 # ── Uninstall ─────────────────────────────────────────────────────────
@@ -123,7 +123,7 @@ Version: $PKG_VERSION
 Section: utils
 Priority: optional
 Architecture: amd64
-Depends: libgtk-4-1, libgmp10, policykit-1, dmidecode, kmod
+Depends: libgtk-4-1, libgmp10, pkexec | policykit-1, dmidecode, kmod
 Recommends: dkms, linux-headers-generic
 Maintainer: Death4two <https://github.com/Death4two>
 Description: AMD Ryzen DRAM timings and CPU telemetry viewer (GTK4)

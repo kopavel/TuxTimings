@@ -2771,7 +2771,11 @@ static void on_bench_run(GtkButton *btn, gpointer user_data)
     set_label_text(w->lbl_bench_status, "Running…");
 
     bench_job_t *job = malloc(sizeof(*job));
-    if (!job) return;
+    if (!job) {
+        set_label_text(w->lbl_bench_status, "Out of memory");
+        gtk_widget_set_sensitive(GTK_WIDGET(btn), TRUE);
+        return;
+    }
     job->w = w;
     memset(&job->results, 0, sizeof(job->results));
     g_thread_unref(g_thread_new("bench", bench_thread, job));
@@ -2823,7 +2827,12 @@ static void on_pi_run(GtkButton *btn, gpointer user_data)
     if (sel >= G_N_ELEMENTS(digit_counts)) sel = 0;
 
     pi_job_t *job = malloc(sizeof(*job));
-    if (!job) return;
+    if (!job) {
+        set_label_text(w->lbl_pi_status, "Out of memory");
+        gtk_widget_set_sensitive(GTK_WIDGET(btn), TRUE);
+        gtk_widget_set_sensitive(w->combo_pi_digits, TRUE);
+        return;
+    }
     job->w        = w;
     job->n_digits = digit_counts[sel];
     memset(&job->results, 0, sizeof(job->results));
@@ -2944,11 +2953,26 @@ static void on_module_changed(GtkDropDown *dropdown, GParamSpec *pspec, gpointer
 /* ── App activate ───────────────────────────────────────────────────── */
 
 static app_widgets_t s_widgets;
+static guint s_refresh_id;
+
+static void on_window_destroy(GtkWidget *win, gpointer data)
+{
+    (void)win; (void)data;
+    if (s_refresh_id) {
+        g_source_remove(s_refresh_id);
+        s_refresh_id = 0;
+    }
+    s_widgets.window = NULL;
+}
 
 static void on_activate(GtkApplication *app, gpointer user_data)
 {
     (void)user_data;
     app_widgets_t *w = &s_widgets;
+    if (w->window) {
+        gtk_window_present(GTK_WINDOW(w->window));
+        return;
+    }
     memset(w, 0, sizeof(*w));
     w->selected_module = 0;
 
@@ -3100,7 +3124,8 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     refresh_developer();
 
     /* 1-second refresh timer */
-    g_timeout_add(1000, on_refresh, w);
+    g_signal_connect(w->window, "destroy", G_CALLBACK(on_window_destroy), NULL);
+    s_refresh_id = g_timeout_add(1000, on_refresh, w);
 
 
 

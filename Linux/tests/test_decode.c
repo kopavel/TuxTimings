@@ -1002,8 +1002,34 @@ static void test_audited_rail_offsets(void)
     }
 }
 
+static void test_registry_invariants(void)
+{
+    EXPECT(pm_layout_count() == 85, "expected registry coverage");
+    for (int i=0;i<pm_layout_count();i++) {
+        const pm_layout_t *L=pm_layout_at(i);
+        EXPECT(L && pm_layout_lookup(L->version)==L,"unique version at %d",i);
+        if (!L) continue;
+        for (size_t j=0;j<L->field_count;j++) {
+            const pm_field_t *f=&L->fields[j];
+            EXPECT(f->count>0 && f->stride>0 &&
+                   ((size_t)f->index+(f->count-1u)*f->stride+1u)*sizeof(float)<=L->size_bytes,
+                   "field bounds %x metric %u",L->version,f->metric);
+            EXPECT(f->confidence<=PM_REJECTED && f->metric<PM_M__COUNT &&
+                   f->source && f->source[0],"field provenance %x metric %u",L->version,f->metric);
+            if (f->confidence!=PM_CONFIRMED && f->confidence!=PM_SOURCE_DOCUMENTED) continue;
+            for (size_t k=j+1;k<L->field_count;k++) {
+                const pm_field_t *g=&L->fields[k];
+                if (g->metric!=f->metric) continue;
+                EXPECT(g->confidence!=PM_CONFIRMED && g->confidence!=PM_SOURCE_DOCUMENTED,
+                       "duplicate trusted metric %x/%u",L->version,f->metric);
+            }
+        }
+    }
+}
+
 int main(void)
 {
+    test_registry_invariants();
     test_audited_rail_offsets();
     test_cross_audit_offsets();
     test_rejected_legacy_mappings();

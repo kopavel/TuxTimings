@@ -176,8 +176,8 @@ static const pm_field_t gnr621202_fields[] = {
     FA(PM_M_CORE_POWER,   301, 16, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_LHa),
     FA(PM_M_CORE_VOLTAGE, 317, 16, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_LHa),
     FA(PM_M_CORE_TEMP,    333, 16, PM_U_C, 1.0f, PM_SOURCE_DOCUMENTED, SRC_LHa),
-    FAC(PM_M_CORE_CLK,     349, 16, PM_U_GHZ, 1.0f, PM_CONFLICTED, SRC_LHa,
-        "same block as 0x620205/349 — live disagreement with cpufreq"),
+    FAC(PM_M_CORE_CLK, 349, 16, PM_U_GHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_LHa,
+        "exact 0x621202 published mapping; local 0x620205 load validation does not establish this revision"),
 };
 
 static const pm_field_t gnr621102_fields[] = {
@@ -195,7 +195,6 @@ static const pm_field_t gnr621102_fields[] = {
  * ───────────────────────────────────────────────────────────────────── */
 
 #define RAPHAEL_GLOBALS \
-    F0(PM_M_PPT_CURRENT, 3, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX), \
     F0(PM_M_VID_AGG, 275, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX), \
     F0(PM_M_FCLK, 70, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x118); " SRC_TX), \
     F0(PM_M_VSOC, 52, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS), \
@@ -229,6 +228,7 @@ static const pm_field_t gnr621102_fields[] = {
     FA(PM_M_CORE_CC6,     405, 16, PM_U_PCT, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x654)"),
 
 static const pm_field_t raphael_dual_fields[] = {
+    F0(PM_M_PPT_CURRENT, 3, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX),
     RAPHAEL_DUAL_FIELDS
 };
 
@@ -243,6 +243,7 @@ static const pm_field_t raphael_540004_fields[] = {
 
 static const pm_field_t raphael_single_fields[] = {
     RAPHAEL_GLOBALS,
+    F0(PM_M_PPT_CURRENT, 3, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX),
     F0(PM_M_UCLK, 74, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x128); " SRC_TX " 1.0.6"),
     F0(PM_M_MCLK, 78, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x138); " SRC_TX " 1.0.6"),
     F0(PM_M_VDDP, 268, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x430); " SRC_TX " 1.0.6"),
@@ -265,7 +266,6 @@ static const pm_field_t raphael_540104_fields[] = {
     F0(PM_M_TDC_CURRENT, 9, PM_U_A, 1.0f, PM_CONFIRMED, SRC_RAP7700),
     F0(PM_M_THM_LIMIT, 10, PM_U_C, 1.0f, PM_CONFIRMED, SRC_RAP7700),
     F0(PM_M_TCTL, 11, PM_U_C, 1.0f, PM_CONFIRMED, SRC_RAP7700),
-    F0(PM_M_VSOC, 52, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
     /* Two independent public snapshots of the same 7700; exact version only. */
     F0(PM_M_SVI3_VDD_POWER, 49, PM_U_W, 1.0f, PM_CONFIRMED, SRC_RAP7700),
     F0(PM_M_SVI3_SOC_POWER, 54, PM_U_W, 1.0f, PM_CONFIRMED, SRC_RAP7700),
@@ -352,7 +352,7 @@ static const pm_field_t phoenix_0008_fields[] = {
         "GN measured index 1 = socket power (RAPL-corroborated) on 0x380905"), \
     F0(PM_M_VID_AGG, 10, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX " (legacy ZenStates port)"), \
     F0C(PM_M_IOD_HOTSPOT, 11, PM_U_C, 1.0f, PM_CONFLICTED, SRC_TX, \
-        "zone-0 (lim,val) pair pattern implies 10/11 = thm/tctl (GN)"), \
+        "0x380905 real fixture reads 1.09 V; identity on other revisions unverified"), \
     F0(PM_M_SOCKET_POWER, 29, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX), \
     F0(PM_M_FCLK, 48, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xC0); " SRC_LH "; " SRC_TX), \
     F0(PM_M_UCLK, 50, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xC8); " SRC_LH "; " SRC_TX), \

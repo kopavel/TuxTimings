@@ -325,6 +325,7 @@ void pm_table_read_unverified(uint32_t version, const float *table, int count,
         if (f->index >= (uint32_t)count ||
             f->confidence != PM_CANDIDATE)
             continue;
+        if (find_field(L, f->metric)) continue;
         if (f->count > 1) {
             /* Legacy Vermeer and Matisse arrays have unresolved slot topology.
              * Preserve raw lane order, never label these as Linux cores. */

@@ -45,6 +45,8 @@ static const char *css_data =
     "popover row { background: transparent; color: #E6EDF3; }\n"
     "popover row:hover, popover row:selected { background-color: #30363D; }\n"
     "scrolledwindow { background: transparent; }\n"
+    /* Keep GTK scrollbar slider measurements non-negative across themes. */
+    "scrollbar slider { min-width: 8px; min-height: 8px; margin: 0; }\n"
     "button { background-color: #21262D; color: #E6EDF3; border: 1px solid #30363D; border-radius: 6px; padding: 4px 12px; font-size: 0.85em; }\n"
     "button:hover { background-color: #30363D; }\n"
     "button:active, button:checked { background-color: #30363D; }\n"

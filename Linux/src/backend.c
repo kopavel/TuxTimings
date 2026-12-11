@@ -84,6 +84,8 @@ static int parse_force_id(const char *value, char *out, size_t outsz)
 /* ── Cached static data ─────────────────────────────────────────────── */
 static int  s_cached_static = 0;
 static int  s_physical_cores = -1;
+/* Set only for modules this process loaded itself; backend_cleanup()
+ * unloads exactly these. volatile sig_atomic_t: read from signal handler. */
 static volatile sig_atomic_t s_loaded_aod_voltages = 0;
 static volatile sig_atomic_t s_loaded_ryzen_smu    = 0;
 static volatile sig_atomic_t s_loaded_tuxbench     = 0;
@@ -506,7 +508,8 @@ static void read_total_memory(char *buf, size_t sz)
 static mem_type_t mem_type_for_codename(int idx)
 {
     switch (idx) {
-    case 20: case 21: case 22: case 23: case 24: return MEM_DDR5;
+    case 20: case 23: return MEM_DDR5;   /* Raphael, Granite Ridge (AM5) */
+    case 21: case 22: case 24: return MEM_DDR5;
     case 2: case 3: case 7: case 8: case 14: case 16: case 17:
     case 4: case 9: case 10: case 12: case 18: case 19:
         return MEM_DDR4;
@@ -655,6 +658,9 @@ static void apply_per_core_temps_hwmon(smu_metrics_t *m)
 
 /* ── SPD5118 DIMM temps ─────────────────────────────────────────────── */
 
+/* SPD hub sensors (spd5118) live at I2C address 0x50 + slot. readdir() on
+ * /sys/class/hwmon returns entries in hash order, so collect them with their
+ * (bus, address) key and sort, giving temperatures in DIMM slot order. */
 static void read_spd_temps(smu_metrics_t *m)
 {
     struct { uint32_t key; float c; } found[16];
@@ -977,6 +983,10 @@ static void read_core_freq(smu_metrics_t *m)
     for (int cpu = 0; cpu < MAX_LOGICAL_CPUS; cpu++) {
         char path[256];
         snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", cpu);
+        if (!file_exists(path)) {
+            /* An offline CPU has no cpufreq entry. */
+            continue;
+        }
         int khz = read_int_file(path);
         if (khz > 0) { freq[cpu] = khz / 1000.0f; valid[cpu] = true; }
     }
@@ -1548,6 +1558,7 @@ void backend_read_summary(system_summary_t *out)
     /* Modules (cached) */
     out->module_count = s_module_count;
     memcpy(out->modules, s_modules, s_module_count * sizeof(memory_module_t));
+
     /* PM table → metrics */
     float *pm_floats = NULL;
     int pm_count = 0;

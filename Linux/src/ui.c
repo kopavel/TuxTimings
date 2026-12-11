@@ -1998,6 +1998,9 @@ static void on_activate(GtkApplication *app, gpointer user_data)
 {
     (void)user_data;
     app_widgets_t *w = &s_widgets;
+
+    /* A second activation (e.g. launching again while running) must not
+     * wipe the live widget state or add a second refresh timer. */
     if (w->window) {
         gtk_window_present(GTK_WINDOW(w->window));
         return;

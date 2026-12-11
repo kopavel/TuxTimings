@@ -841,7 +841,7 @@ static void test_all_legacy_scalar_maps(void)
         LEGACY_SCALAR(0x4C0009, 89, fclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x4C0009, 93, uclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x4C0009, 97, mclk_mhz, 1600.0f, false),
-        LEGACY_SCALAR(0x4C0009, 101, vsoc, 1.1f, true),
+        LEGACY_SCALAR(0x4C0009, 111, vsoc, 1.1f, false),
         LEGACY_SCALAR(0x4C0009, 477, vddp, 1.1f, false),
         LEGACY_SCALAR(0x4C0009, 28, vid, 1.1f, false),
         LEGACY_SCALAR(0x4C0009, 3, ppt_w, 45.0f, false),
@@ -944,8 +944,36 @@ static void test_rejected_legacy_mappings(void)
     EXPECT(fabsf(normal.vddp-0.95f)<0.001f,"Raphael corrected VDDP");
 }
 
+static void test_cross_audit_offsets(void)
+{
+    float table[2048] = {0};
+    smu_metrics_t m;
+    const struct { uint32_t version; int f,u,m; } clocks[] = {
+        {0x5C0002,101,106,111},{0x5C0003,101,106,111},
+        {0x5C0102,101,106,111},{0x5C0103,101,106,111},
+        {0x5C0202,101,106,111},{0x5C0203,103,108,113},
+        {0x5C0302,101,106,111},{0x5C0303,103,108,113},
+        {0x5C0402,103,108,113},{0x5C0403,103,108,113},
+        {0x240503,48,50,51},{0x240603,48,50,51},{0x240703,48,50,51}
+    };
+    for (unsigned i=0;i<sizeof(clocks)/sizeof(clocks[0]);i++) {
+        memset(table,0,sizeof(table));
+        table[clocks[i].f]=1800; table[clocks[i].u]=1500; table[clocks[i].m]=3000;
+        pm_table_read(clocks[i].version,table,2048,8,&m);
+        EXPECT(m.fclk_mhz==1800 && m.uclk_mhz==1500 && m.mclk_mhz==3000,
+               "ZS exact clock offsets %x",clocks[i].version);
+    }
+    memset(table,0,sizeof(table));
+    table[474]=0.95f; table[477]=1.05f; table[110]=1.1f; table[111]=1.2f;
+    pm_table_read(0x4C0008,table,2048,8,&m);
+    EXPECT(fabsf(m.vddp-0.95f)<0.001f && fabsf(m.vsoc-1.1f)<0.001f,"Phoenix 0008 exact rails");
+    pm_table_read(0x4C0009,table,2048,8,&m);
+    EXPECT(fabsf(m.vddp-1.05f)<0.001f && fabsf(m.vsoc-1.2f)<0.001f,"Phoenix 0009 exact rails");
+}
+
 int main(void)
 {
+    test_cross_audit_offsets();
     test_rejected_legacy_mappings();
     test_all_legacy_core_maps();
     test_all_legacy_scalar_maps();

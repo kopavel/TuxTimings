@@ -310,8 +310,7 @@ static const pm_field_t phoenix_fields[] = {
     F0(PM_M_UCLK, 93, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x174); " SRC_TX),
     F0(PM_M_MCLK, 97, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x184); " SRC_TX),
     F0(PM_M_VDDP, 477, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x774); " SRC_TX),
-    F0C(PM_M_VSOC, 101, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
-        "ZS VDDCR_SOC=0x1BC/111 (SVI3 measured); author used 101"),
+    F0(PM_M_VSOC, 111, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1BC)"),
     F0(PM_M_SVI3_VDD_VID,   105, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1A4 block)"),
     F0(PM_M_SVI3_VDD_VOLT,  106, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
     F0(PM_M_SVI3_VDD_CURR,  107, PM_U_A, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
@@ -325,6 +324,21 @@ static const pm_field_t phoenix_fields[] = {
     FA(PM_M_CORE_VOLTAGE, 208, 8, PM_U_V,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x340)"),
     FA(PM_M_CORE_TEMP,    216, 8, PM_U_C,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x360)"),
     FA(PM_M_CORE_CLK,     240, 8, PM_U_GHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x3C0)"),
+};
+
+static const pm_field_t phoenix_0008_fields[] = {
+    F0(PM_M_FCLK, 89, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x164); " SRC_TX),
+    F0(PM_M_UCLK, 93, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x174); " SRC_TX),
+    F0(PM_M_MCLK, 97, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x184); " SRC_TX),
+    F0(PM_M_VDDP, 474, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x768)"),
+    F0(PM_M_VSOC, 110, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1B8)"),
+    F0(PM_M_SVI3_VDD_VID,   105, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1A4 block)"),
+    F0(PM_M_SVI3_VDD_VOLT,  106, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_SVI3_VDD_CURR,  107, PM_U_A, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_SVI3_SOC_VID,   109, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_SVI3_SOC_VOLT,  110, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+    F0(PM_M_SVI3_SOC_CURR,  111, PM_U_A, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
+
 };
 
 /* ─────────────────────────────────────────────────────────────────────
@@ -597,10 +611,10 @@ static const pm_field_t zen2_tr_fields[] = {
 /* Zen2 (0x24) 503/603/703 revisions — ZS+ZM offsets, no author map */
 static const pm_field_t matisse_503_fields[] = {
     F0(PM_M_FCLK, 48, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xC0)"),
-    F0(PM_M_UCLK, 49, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xC4)"),
-    F0(PM_M_MCLK, 50, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xC8)"),
+    F0(PM_M_UCLK, 50, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xC8)"),
+    F0(PM_M_MCLK, 51, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xCC)"),
     F0(PM_M_VSOC,  45, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xB4)"),
-    F0(PM_M_VDDP, 124, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1F4)"),
+    F0(PM_M_VDDP, 125, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1F4)"),
     F0(PM_M_VDDG_IOD, 126, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1F8)"),
     FA(PM_M_CORE_POWER,   147, 8, PM_U_W,   1.0f, PM_SOURCE_DOCUMENTED,
        SRC_ZS " (0x24C); " SRC_ZM " (0x24C)"),
@@ -734,9 +748,9 @@ static const pm_field_t phoenix_4c01_07_fields[] = {
 
 /* Storm Peak (Threadripper 7000WX) — ZS; SVI3 4 rails incl. VDD1 */
 static const pm_field_t stormpeak_fields[] = {
-    F0(PM_M_FCLK, 140, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x194)"),
-    F0(PM_M_UCLK, 168, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1A8)"),
-    F0(PM_M_MCLK, 180, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1BC)"),
+    F0(PM_M_FCLK, 101, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x194)"),
+    F0(PM_M_UCLK, 106, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1A8)"),
+    F0(PM_M_MCLK, 111, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1BC)"),
     F0(PM_M_VSOC,  72, PM_U_V,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x120, SVI3 SOC V)"),
     F0(PM_M_SVI3_VDD_VID,  61, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xF4 block)"),
     F0(PM_M_SVI3_VDD_VOLT, 62, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
@@ -747,9 +761,9 @@ static const pm_field_t stormpeak_fields[] = {
     F0(PM_M_SVI3_MISC_VOLT,77, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x134)"),
 };
 static const pm_field_t stormpeak_x03_fields[] = {
-    F0(PM_M_FCLK, 141, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x19C, verified on 7985WX report)"),
-    F0(PM_M_UCLK, 168, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1B0)"),
-    F0(PM_M_MCLK, 181, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1C4)"),
+    F0(PM_M_FCLK, 103, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x19C, verified on 7985WX report)"),
+    F0(PM_M_UCLK, 108, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1B0)"),
+    F0(PM_M_MCLK, 113, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1C4)"),
     F0(PM_M_VSOC,  74, PM_U_V,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x128, SVI3 SOC V)"),
     F0(PM_M_SVI3_VDD_VID,  63, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xFC block)"),
     F0(PM_M_SVI3_VDD_VOLT, 64, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
@@ -794,8 +808,8 @@ static const pm_layout_t g_layouts[] = {
     LAYOUT(0x4C0009, 0xB00, "Hawk Point (Phoenix2 desktop)", "Hawk/Phoenix",
            8, 8, phoenix_fields, "vsoc conflicted"),
     LAYOUT(0x4C0008, 0xAF0, "Phoenix Point desktop", "Hawk/Phoenix",
-           8, 8, phoenix_fields,
-           "clock offsets -4 vs 0x4C0009 per ZS — treat clocks as suspect"),
+           8, 8, phoenix_0008_fields,
+           "ZS exact offsets; four-float SVI3 rails; per-core bases unverified"),
     LAYOUT(0x380804, 0x8A4, "Vermeer Dual-CCD (older BIOS)", "Vermeer",
            8, 16, vermeer_804_fields,
            "per-core voltage/temp conflicted; fused-slot layout unknown"),

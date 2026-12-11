@@ -26,7 +26,8 @@ If your CPU family is not listed or shows incomplete readings, you can help by r
 
 ### Documentation
 
-- **PM table indices reference**: [`Linux/docs/PM_TABLE_INDICES.md`](Linux/docs/PM_TABLE_INDICES.md)
+- **PM table registry and evidence**: [`Linux/docs/SMU_PM_TABLE_MAP.md`](Linux/docs/SMU_PM_TABLE_MAP.md)
+- **Historical PM table reference**: [`Linux/docs/PM_TABLE_INDICES.md`](Linux/docs/PM_TABLE_INDICES.md)
 
 ### Prerequisites
 
@@ -81,7 +82,7 @@ sudo apt update
 
 # Runtime deps (needed to run/install the .deb)
 # Debian 13+ / Ubuntu 24.04+ / Mint 22+: pkexec
-# Older releases: replace pkexec with policykit-1
+# Older releases (Debian 12, Ubuntu 22.04): replace pkexec with policykit-1
 sudo apt install -y libgtk-4-1 libgmp10 pkexec dmidecode kmod
 
 # Build deps (only needed if building from source / creating the .deb)
@@ -93,9 +94,9 @@ cd TuxTimings
 sudo apt install ./tuxtimings_*.deb
 ```
 
-The `.deb` contains the app only. For memory voltages and kernel-mode benchmarks,
-install the `aod-voltages` and `tuxbench` modules with `./install.sh` (requires
-DKMS and matching kernel headers).
+The `.deb` contains the app only. For memory voltages and the kernel-mode
+benchmark, also install the `aod-voltages` / `tuxbench` modules with `./install.sh`
+(requires `dkms` and your kernel headers).
 
 #### Any Linux (direct install)
 

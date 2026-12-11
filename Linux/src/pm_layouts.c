@@ -138,7 +138,7 @@ static const pm_field_t gnr_single_fields[] = {
         "9800X3D names 58 vddio_mem_voltage; meaning differs from 620205"),
     F0C(PM_M_VSOC,        83, PM_U_V,   1.0f, PM_SOURCE_DOCUMENTED, SRC_GN,
         "GN lists it provisional (no independent measurement)"),
-    F0C(PM_M_VDDP,       269, PM_U_V,   1.0f, PM_CONFLICTED, SRC_TX " (vddp)",
+    F0C(PM_M_VDDP,       269, PM_U_V,   1.0f, PM_REJECTED, SRC_TX " (vddp)",
         "GN 9800X3D: 269 is vddcr_cpu_vid; ZS vddp 0x434/269 untested here"),
     FAC(PM_M_CORE_VOLTAGE, 309, 8, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED,
         SRC_GN "; " SRC_ZM " (0x4D4)",
@@ -198,8 +198,7 @@ static const pm_field_t gnr621102_fields[] = {
     F0(PM_M_PPT_CURRENT, 3, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX), \
     F0(PM_M_VID_AGG, 275, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX), \
     F0(PM_M_FCLK, 70, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x118); " SRC_TX), \
-    F0C(PM_M_VSOC, 82, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX, \
-        "ZS VDDCR_SOC=0xD0/52 (SVI3 measured rail); author used 82"), \
+    F0(PM_M_VSOC, 52, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS), \
     F0C(PM_M_VDDG_IOD, 259, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x40C); " SRC_TX, NULL), \
     F0(PM_M_VDDG_CCD, 261, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x414); " SRC_TX), \
     F0(PM_M_SVI3_VDD_VID,  46, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xB8 block)"), \
@@ -218,8 +217,8 @@ static const pm_field_t gnr621102_fields[] = {
     F0(PM_M_UCLK, 74, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x128); " SRC_TX), \
     F0(PM_M_MCLK, 78, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x138); " SRC_TX), \
     F0(PM_M_VDDP, 268, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x430); " SRC_TX), \
-    F0(PM_M_VDD_MISC, 56, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX " (56=SVI3 MISC VID)"), \
-    F0(PM_M_VCORE, 271, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX), \
+    F0(PM_M_VDD_MISC, 56, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX " (56=SVI3 MISC VID)"), \
+    F0(PM_M_VCORE, 271, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX), \
     FA(PM_M_CORE_POWER,   293, 16, PM_U_W,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x494)"), \
     FA(PM_M_CORE_VOLTAGE, 309, 16, PM_U_V,   1.0f, PM_SOURCE_DOCUMENTED, SRC_TX "; " SRC_ZM " (0x4D4)"), \
     FA(PM_M_CORE_TEMP,    325, 16, PM_U_C,   1.0f, PM_SOURCE_DOCUMENTED, SRC_TX "; " SRC_ZM " (0x514)"), \
@@ -235,8 +234,10 @@ static const pm_field_t raphael_dual_fields[] = {
 
 static const pm_field_t raphael_540004_fields[] = {
     RAPHAEL_DUAL_FIELDS
-    F0C(PM_M_IOD_HOTSPOT, 11, PM_U_C, 1.0f, PM_CONFLICTED, SRC_TX,
-        "index 11 is Tctl on 0x540104; sensor identity unresolved on 0x540004"),
+    F0(PM_M_TCTL, 11, PM_U_C, 1.0f, PM_SOURCE_DOCUMENTED, SRC_LH),
+    F0(PM_M_PPT_CURRENT, 3, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_LH),
+    F0C(PM_M_IOD_HOTSPOT, 11, PM_U_C, 1.0f, PM_REJECTED, SRC_TX,
+        "LHM 0x540004 identifies index 11 as package temperature"),
 };
 #undef RAPHAEL_DUAL_FIELDS
 
@@ -245,7 +246,7 @@ static const pm_field_t raphael_single_fields[] = {
     F0(PM_M_UCLK, 74, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x128); " SRC_TX " 1.0.6"),
     F0(PM_M_MCLK, 78, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x138); " SRC_TX " 1.0.6"),
     F0(PM_M_VDDP, 268, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x430); " SRC_TX " 1.0.6"),
-    F0(PM_M_VCORE, 271, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
+    F0(PM_M_VCORE, 271, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX),
     FA(PM_M_CORE_POWER,   293, 8, PM_U_W,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x494)"),
     FA(PM_M_CORE_VOLTAGE, 301, 8, PM_U_V,   1.0f, PM_SOURCE_DOCUMENTED, SRC_TX "; " SRC_ZM " (0x4B4)"),
     FA(PM_M_CORE_TEMP,    309, 8, PM_U_C,   1.0f, PM_SOURCE_DOCUMENTED, SRC_TX "; " SRC_ZM " (0x4D4)"),
@@ -275,7 +276,7 @@ static const pm_field_t raphael_540104_fields[] = {
     F0C(PM_M_MCLK, 78, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS,
         "published ZS order; 2:1 untested"),
     F0(PM_M_VDDP, 268, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x430); " SRC_TX " 1.0.6"),
-    F0(PM_M_VCORE, 271, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
+    F0(PM_M_VCORE, 271, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX),
     FA(PM_M_CORE_POWER,   293, 8, PM_U_W,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x494)"),
     FA(PM_M_CORE_VOLTAGE, 301, 8, PM_U_V,   1.0f, PM_SOURCE_DOCUMENTED, SRC_TX "; " SRC_ZM " (0x4B4)"),
     FA(PM_M_CORE_TEMP,    309, 8, PM_U_C,   1.0f, PM_SOURCE_DOCUMENTED, SRC_TX "; " SRC_ZM " (0x4D4)"),
@@ -317,9 +318,9 @@ static const pm_field_t phoenix_fields[] = {
     F0(PM_M_SVI3_SOC_VID,   110, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
     F0(PM_M_SVI3_SOC_VOLT,  111, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
     F0(PM_M_SVI3_SOC_CURR,  112, PM_U_A, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS),
-    F0(PM_M_PPT_CURRENT, 3, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_SOCKET_POWER, 38, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_VID_AGG, 28, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
+    F0(PM_M_PPT_CURRENT, 3, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_SOCKET_POWER, 38, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_VID_AGG, 28, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX),
     FA(PM_M_CORE_POWER,   200, 8, PM_U_W,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x320)"),
     FA(PM_M_CORE_VOLTAGE, 208, 8, PM_U_V,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x340)"),
     FA(PM_M_CORE_TEMP,    216, 8, PM_U_C,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x360)"),
@@ -349,47 +350,46 @@ static const pm_field_t phoenix_0008_fields[] = {
 #define VERMEER_GLOBALS \
     F0C(PM_M_PPT_CURRENT, 1, PM_U_W, 1.0f, PM_CONFLICTED, SRC_TX, \
         "GN measured index 1 = socket power (RAPL-corroborated) on 0x380905"), \
-    F0(PM_M_VID_AGG, 10, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX " (legacy ZenStates port)"), \
+    F0(PM_M_VID_AGG, 10, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX " (legacy ZenStates port)"), \
     F0C(PM_M_IOD_HOTSPOT, 11, PM_U_C, 1.0f, PM_CONFLICTED, SRC_TX, \
         "zone-0 (lim,val) pair pattern implies 10/11 = thm/tctl (GN)"), \
-    F0(PM_M_SOCKET_POWER, 29, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX), \
+    F0(PM_M_SOCKET_POWER, 29, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX), \
     F0(PM_M_FCLK, 48, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xC0); " SRC_LH "; " SRC_TX), \
     F0(PM_M_UCLK, 50, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xC8); " SRC_LH "; " SRC_TX), \
     F0(PM_M_MCLK, 51, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xCC); " SRC_LH "; " SRC_TX), \
-    F0C(PM_M_VSOC, 44, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX, \
-        "ZS VDDCR_SOC=0xB4/45; GN provisional 45; author 44"), \
+    F0(PM_M_VSOC, 45, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS), \
     F0(PM_M_VDDP, 137, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x224); " SRC_TX), \
     F0(PM_M_VDDG_IOD, 138, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x228); " SRC_TX), \
     F0(PM_M_VDDG_CCD, 139, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x22C); " SRC_TX)
 
 static const pm_field_t vermeer_804_fields[] = {
     VERMEER_GLOBALS,
-    F0C(PM_M_VCORE, 40, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX,
+    F0C(PM_M_VCORE, 40, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX,
         "805 revision uses 39"),
-    FAC(PM_M_CORE_VOLTAGE, 185, 16, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
+    FAC(PM_M_CORE_VOLTAGE, 185, 16, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX,
         "ZS power base 0x24C/147 + ZM block order predict volt=155/temp=163; "
         "author used 185/201 — unresolved for dual-CCD parts"),
-    FAC(PM_M_CORE_TEMP, 201, 16, PM_U_C, 1.0f, PM_CONFLICTED, SRC_TX,
+    FAC(PM_M_CORE_TEMP, 201, 16, PM_U_C, 1.0f, PM_CANDIDATE, SRC_TX,
         "see CORE_VOLTAGE conflict"),
 };
 
 static const pm_field_t vermeer_805_fields[] = {
     VERMEER_GLOBALS,
-    F0C(PM_M_VCORE, 39, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX, NULL),
-    FAC(PM_M_CORE_VOLTAGE, 188, 16, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
+    F0C(PM_M_VCORE, 39, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX, NULL),
+    FAC(PM_M_CORE_VOLTAGE, 188, 16, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX,
         "ZS 0x2B0/172 power + ZM pattern predict volt=180/temp=188; author "
         "188/204 — unresolved for dual-CCD parts"),
-    FAC(PM_M_CORE_TEMP, 204, 16, PM_U_C, 1.0f, PM_CONFLICTED, SRC_TX,
+    FAC(PM_M_CORE_TEMP, 204, 16, PM_U_C, 1.0f, PM_CANDIDATE, SRC_TX,
         "see CORE_VOLTAGE conflict"),
 };
 
 static const pm_field_t vermeer_904_fields[] = {
     VERMEER_GLOBALS,
-    F0C(PM_M_VCORE, 40, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX, NULL),
-    FAC(PM_M_CORE_VOLTAGE, 177, 6, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
+    F0C(PM_M_VCORE, 40, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX, NULL),
+    FAC(PM_M_CORE_VOLTAGE, 177, 6, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX,
         "ZS power 0x2A4/169 + pattern predict volt=177/temp=185; author "
         "177/183 — temp disagrees"),
-    FAC(PM_M_CORE_TEMP, 183, 6, PM_U_C, 1.0f, PM_CONFLICTED, SRC_TX,
+    FAC(PM_M_CORE_TEMP, 183, 6, PM_U_C, 1.0f, PM_CANDIDATE, SRC_TX,
         "see CORE_VOLTAGE conflict"),
 };
 
@@ -400,7 +400,7 @@ static const pm_field_t vermeer_905_fields[] = {
     VERMEER_GLOBALS,
     F0C(PM_M_SOCKET_POWER, 1, PM_U_W, 1.0f, PM_CONFIRMED, SRC_GN,
         "validated against RAPL package power"),
-    F0C(PM_M_VCORE, 39, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX, NULL),
+    F0C(PM_M_VCORE, 39, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX, NULL),
     FA(PM_M_CORE_POWER,   172, 8, PM_U_W,   1.0f, PM_SOURCE_DOCUMENTED,
        SRC_GN "; " SRC_ZS " (0x2B0)"),
     FA(PM_M_CORE_VOLTAGE, 180, 8, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_GN),
@@ -414,11 +414,11 @@ static const pm_field_t vermeer_905_fields[] = {
 };
 
 static const pm_field_t cezanne_fields[] = {
-    F0(PM_M_IOD_HOTSPOT, 29, PM_U_C, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_PPT_CURRENT, 5, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_VID_AGG, 28, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_SOCKET_POWER, 38, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_VCORE, 98, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
+    F0(PM_M_IOD_HOTSPOT, 29, PM_U_C, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_PPT_CURRENT, 5, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_VID_AGG, 28, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_SOCKET_POWER, 38, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_VCORE, 98, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX),
     F0C(PM_M_VSOC, 102, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
         "ZS VDDCR_SOC=0x19C/103"),
     F0(PM_M_FCLK, 409, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x664); " SRC_TX),
@@ -438,9 +438,9 @@ static const pm_field_t cezanne_fields[] = {
 #define MATISSE_GLOBALS \
     F0C(PM_M_IOD_HOTSPOT, 11, PM_U_C, 1.0f, PM_CONFLICTED, SRC_TX, \
         "zone-0 pair pattern (GN): 10/11 = thm/tctl"), \
-    F0(PM_M_PPT_CURRENT, 1, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX), \
-    F0(PM_M_VID_AGG, 10, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX), \
-    F0(PM_M_SOCKET_POWER, 29, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX), \
+    F0(PM_M_PPT_CURRENT, 1, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX), \
+    F0(PM_M_VID_AGG, 10, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX), \
+    F0(PM_M_SOCKET_POWER, 29, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX), \
     F0(PM_M_FCLK, 48, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xC0); " SRC_LH "; " SRC_TX), \
     F0C(PM_M_UCLK, 50, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_LH "; " SRC_TX, \
         "ZS says 49 (0xC4) — outvoted 2:1"), \
@@ -454,7 +454,7 @@ static const pm_field_t cezanne_fields[] = {
 
 static const pm_field_t matisse_8_fields[] = {
     MATISSE_GLOBALS,
-    F0C(PM_M_VCORE, 39, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX, NULL),
+    F0C(PM_M_VCORE, 39, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX, NULL),
     FA(PM_M_CORE_POWER,   147, 8, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED,
        SRC_ZS " (0x24C); " SRC_ZM " (0x24C)"),
     FA(PM_M_CORE_VOLTAGE, 155, 8, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x26C)"),
@@ -464,12 +464,12 @@ static const pm_field_t matisse_8_fields[] = {
 };
 
 static const pm_field_t matisse_16_fields[] = {
-    FAC(PM_M_CORE_VOLTAGE, 163, 16, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
+    FAC(PM_M_CORE_VOLTAGE, 163, 16, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX,
         "original dual-CCD voltage slots; identity unresolved"),
-    FAC(PM_M_CORE_TEMP, 179, 16, PM_U_C, 1.0f, PM_CONFLICTED, SRC_TX,
+    FAC(PM_M_CORE_TEMP, 179, 16, PM_U_C, 1.0f, PM_CANDIDATE, SRC_TX,
         "original dual-CCD temperature slots; identity unresolved"),
     MATISSE_GLOBALS,
-    F0C(PM_M_VCORE, 40, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX, NULL),
+    F0C(PM_M_VCORE, 40, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX, NULL),
     FA(PM_M_CORE_POWER,   147, 8, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED,
        SRC_ZS " (0x24C); " SRC_ZM " (0x24C)"),
     FAC(PM_M_CORE_VOLTAGE, 155, 8, PM_U_V, 1.0f, PM_CONFLICTED, SRC_ZM " (0x26C)",
@@ -480,11 +480,11 @@ static const pm_field_t matisse_16_fields[] = {
 };
 
 static const pm_field_t renoir_370003_fields[] = {
-    F0(PM_M_IOD_HOTSPOT, 29, PM_U_C, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_PPT_CURRENT, 5, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_VID_AGG, 28, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_SOCKET_POWER, 38, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_VCORE, 97, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
+    F0(PM_M_IOD_HOTSPOT, 29, PM_U_C, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_PPT_CURRENT, 5, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_VID_AGG, 28, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_SOCKET_POWER, 38, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_VCORE, 97, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX),
     F0C(PM_M_VSOC, 101, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
         "ZS VDDCR_SOC=0x198/102"),
     F0C(PM_M_VDDP, 527, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
@@ -499,11 +499,11 @@ static const pm_field_t renoir_370003_fields[] = {
 };
 
 static const pm_field_t renoir_370005_fields[] = {
-    F0(PM_M_IOD_HOTSPOT, 29, PM_U_C, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_PPT_CURRENT, 5, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_VID_AGG, 28, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_SOCKET_POWER, 38, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_VCORE, 97, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
+    F0(PM_M_IOD_HOTSPOT, 29, PM_U_C, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_PPT_CURRENT, 5, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_VID_AGG, 28, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_SOCKET_POWER, 38, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_VCORE, 97, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX),
     F0C(PM_M_VSOC, 101, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
         "ZS VDDCR_SOC=0x198/102"),
     F0C(PM_M_VDDP, 534, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
@@ -522,11 +522,11 @@ static const pm_field_t renoir_370005_fields[] = {
  * ───────────────────────────────────────────────────────────────────── */
 
 static const pm_field_t raven_1e0004_fields[] = {
-    F0C(PM_M_IOD_HOTSPOT, 11, PM_U_C, 1.0f, PM_CONFLICTED, SRC_TX,
+    F0C(PM_M_IOD_HOTSPOT, 11, PM_U_C, 1.0f, PM_REJECTED, SRC_TX,
         "LHM names 11 'EDC' current on 0x1E0004"),
-    F0(PM_M_PPT_CURRENT, 5, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_SOCKET_POWER, 38, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
-    F0(PM_M_VID_AGG, 57, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
+    F0(PM_M_PPT_CURRENT, 5, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_SOCKET_POWER, 38, PM_U_W, 1.0f, PM_CANDIDATE, SRC_TX),
+    F0(PM_M_VID_AGG, 57, PM_U_V, 1.0f, PM_CANDIDATE, SRC_TX),
     F0(PM_M_VDDP, 60, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0xF0); " SRC_TX),
     F0C(PM_M_VCORE, 61, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
         "same index doubles as IOD temp in the author map"),
@@ -1009,6 +1009,7 @@ const char *pm_confidence_name(uint8_t c)
     case PM_SOURCE_DOCUMENTED: return "documented";
     case PM_CANDIDATE:         return "CANDIDATE";
     case PM_CONFLICTED:        return "CONFLICTED";
+    case PM_REJECTED:          return "REJECTED";
     }
     return "?";
 }

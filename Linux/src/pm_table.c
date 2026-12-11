@@ -103,8 +103,7 @@ static const pm_field_t *find_field(const pm_layout_t *L, uint16_t m)
 {
     for (size_t i = 0; i < L->field_count; i++)
         if (L->fields[i].metric == m &&
-            L->fields[i].confidence != PM_CANDIDATE &&
-            L->fields[i].confidence != PM_CONFLICTED)
+            (L->fields[i].confidence == PM_CONFIRMED || L->fields[i].confidence == PM_SOURCE_DOCUMENTED))
             return &L->fields[i];
     return NULL;
 }
@@ -231,14 +230,14 @@ const pm_layout_t *pm_table_decode(uint32_t version, const float *table, int cou
     for (size_t i = 0; i < L->field_count && !core_map_built; i++) {
         const pm_field_t *f = &L->fields[i];
         if (f->count > 1 &&
-            f->confidence != PM_CANDIDATE && f->confidence != PM_CONFLICTED)
+            (f->confidence == PM_CONFIRMED || f->confidence == PM_SOURCE_DOCUMENTED))
             core_map_built = build_core_map(L, table, count, physical_cores, &cm);
     }
     if (!core_map_built) {
         for (size_t i = 0; i < L->field_count; i++) {
             const pm_field_t *f = &L->fields[i];
             if (f->count > 1 &&
-                f->confidence != PM_CANDIDATE && f->confidence != PM_CONFLICTED) {
+                (f->confidence == PM_CONFIRMED || f->confidence == PM_SOURCE_DOCUMENTED)) {
                 if (core_refused) *core_refused = 1;
                 break;
             }
@@ -249,7 +248,7 @@ const pm_layout_t *pm_table_decode(uint32_t version, const float *table, int cou
         const pm_field_t *f = &L->fields[i];
 
         /* Unverified fields are handled by the separate display-only path. */
-        if (f->confidence == PM_CANDIDATE || f->confidence == PM_CONFLICTED)
+        if (f->confidence != PM_CONFIRMED && f->confidence != PM_SOURCE_DOCUMENTED)
             continue;
 
         if (f->count == 1) {
@@ -324,7 +323,7 @@ void pm_table_read_unverified(uint32_t version, const float *table, int count,
     for (size_t i = 0; i < L->field_count; i++) {
         const pm_field_t *f = &L->fields[i];
         if (f->index >= (uint32_t)count ||
-            (f->confidence != PM_CANDIDATE && f->confidence != PM_CONFLICTED))
+            f->confidence != PM_CANDIDATE)
             continue;
         if (f->count > 1) {
             /* Legacy Vermeer and Matisse arrays have unresolved slot topology.
@@ -385,7 +384,8 @@ void pm_table_read_unverified(uint32_t version, const float *table, int count,
         switch (f->metric) {
         case PM_M_PPT_CURRENT: case PM_M_VID_AGG: case PM_M_VSOC:
         case PM_M_VDDP: case PM_M_UCLK: case PM_M_MCLK: case PM_M_IOD_HOTSPOT:
-        case PM_M_VCORE: case PM_M_VDDG_IOD: case PM_M_VDDG_CCD: {
+        case PM_M_VCORE: case PM_M_VDDG_IOD: case PM_M_VDDG_CCD:
+        case PM_M_SOCKET_POWER: case PM_M_VDD_MISC: {
             float v = table[f->index] * f->scale;
             if (scalar_ok(f->metric, v)) apply_scalar(out, f->metric, v);
             break;
@@ -405,8 +405,7 @@ static void fmt_scalar(pm_out_fn out, void *ctx, const pm_field_t *f,
         float v = t[f->index] * f->scale;
         /* candidate/conflicted rows show any finite value: the point of the
          * debug table is the raw evidence, labelled as unproven */
-        bool show = (f->confidence == PM_CANDIDATE ||
-                     f->confidence == PM_CONFLICTED)
+        bool show = (f->confidence != PM_CONFIRMED && f->confidence != PM_SOURCE_DOCUMENTED)
                         ? isfinite(v) : scalar_ok(f->metric, v);
         if (show)
             snprintf(val, sizeof(val), "%.3f %s", (double)v,

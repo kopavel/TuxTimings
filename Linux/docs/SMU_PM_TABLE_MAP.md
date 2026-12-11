@@ -39,11 +39,12 @@ parse `LAYOUT()`/`F0`/`FA` rows — keep both in sync).
 - **documented** — published for exactly this table version by a reference
   implementation, not independently re-validated. Shown in the GUI.
 - **CANDIDATE** — plausible only; not normal telemetry.
-- **CONFLICTED** — sources disagree; not normal telemetry.
+- **CONFLICTED** — unresolved source disagreement; diagnostic only.
+- **REJECTED** — disproved mapping; diagnostic evidence only.
 
 ## GUI-visible vs debug-only rules
 
-Confirmed and documented values take priority. Selected legacy scalar
+Only CONFIRMED and SOURCE_DOCUMENTED are trusted. CONFLICTED and REJECTED are excluded from both trusted and unverified GUI paths. TX-only legacy mappings without separate evidence are candidates. Confirmed and documented values take priority. Selected legacy scalar
 readings (PPT, VID, VSOC, VDDP, UCLK, MCLK, Vcore, VDDG and IOD temperature) can be
 displayed with an explicit unverified label when normal values are absent.
 The separate `pm_table_read_unverified()` output is never used for derived

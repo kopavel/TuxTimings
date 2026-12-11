@@ -53,7 +53,7 @@ Hardware-dependent features are not guaranteed on every CPU, firmware or motherb
 - **Zen 4 Raphael (Ryzen 7000, AM5):** extended telemetry mapping for PM Table version `0x00540104`, based on community profiling data from a Ryzen 7 7700. Some readings still require independent verification.
 - **Other Zen families:** the registry includes mappings for multiple generations, including Vermeer, Cezanne, Matisse, Renoir and Raven Ridge. Coverage varies by exact PM Table version and available hardware validation.
 
-The decoder selects layouts by exact PM Table version. Documented and confirmed fields are used for normal telemetry; candidate and conflicting mappings are kept separate from normal decoded metrics. An unknown layout can still be investigated using raw diagnostics.
+The decoder selects layouts by exact PM Table version. Documented and confirmed fields are used for normal telemetry; candidate mappings may be shown separately with an asterisk; conflicting and rejected mappings are diagnostic-only. An unknown layout can still be investigated using raw diagnostics.
 
 ## Appearance and preferences
 
@@ -101,7 +101,7 @@ Include the CPU, motherboard, Linux distribution and kernel version, the applica
 > - Arch: `gtk4` + `gmp`  
 > - Debian/Ubuntu: `libgtk-4-dev` + `libgmp-dev`
 
-> **Note:** TuxTimings automatically loads `ryzen_smu` and `aod_voltages` on startup and unloads them on exit. No manual `modprobe` is needed.
+> **Note:** TuxTimings automatically loads `ryzen_smu` and `aod_voltages` on startup and unloads only modules it loaded itself on exit. No manual `modprobe` is needed.
 
 ## Fan speeds & board sensors
 
@@ -150,7 +150,8 @@ This uses the included PKGBUILD to build and install via pacman. The `aod-voltag
 sudo apt update
 
 # Runtime deps (needed to run/install the .deb)
-sudo apt install -y libgtk-4-1 libgmp10 policykit-1 dmidecode kmod
+# Debian 13+ / Ubuntu 24.04+ (older releases: use policykit-1)
+sudo apt install -y libgtk-4-1 libgmp10 pkexec dmidecode kmod
 
 # Build deps (only needed if building from source / creating the .deb)
 sudo apt install -y build-essential pkg-config libgtk-4-dev libgmp-dev
@@ -158,6 +159,8 @@ sudo apt install -y build-essential pkg-config libgtk-4-dev libgmp-dev
 ./install.sh --deb
 sudo apt install ./tuxtimings_*.deb
 ```
+
+The `.deb` contains the application only. For the memory voltage and kernel-mode benchmark modules, use `./install.sh` with DKMS and matching kernel headers.
 
 ### Any Linux (direct install)
 

@@ -1,6 +1,7 @@
 CC       = gcc
 PKG      = gtk4
-CFLAGS   = -Wall -Wextra -O2 -march=native -mclflushopt $(shell pkg-config --cflags $(PKG)) \
+ARCHFLAGS ?= -march=native -mclflushopt
+CFLAGS   = -Wall -Wextra -O2 $(ARCHFLAGS) $(shell pkg-config --cflags $(PKG)) \
            -fPIE -fstack-protector-strong -D_FORTIFY_SOURCE=2 -MMD -MP
 LDFLAGS  = $(shell pkg-config --libs $(PKG)) -pie -lpthread -lgmp
 SRCS     = $(wildcard src/*.c)
@@ -48,7 +49,8 @@ tests/test_decode: tests/test_decode.c src/dram_decode.c src/util.c src/pm_table
 tests/test_spd: tests/test_spd.c src/spd_decode.c
 	$(CC) -Wall -Wextra -O1 -o $@ $^
 
-clean: kmod-clean clean-app
+clean: clean-app
+	-@if [ -d /lib/modules/$(shell uname -r)/build ]; then $(MAKE) -C src/tuxbench clean; fi
 
 clean-app:
 	rm -f src/*.o src/*.d src/build_version.h src/build_version.h.tmp $(TARGET) tests/test_decode tests/test_spd

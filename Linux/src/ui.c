@@ -753,7 +753,7 @@ static void spd_fill_profile_grid(app_widgets_t *w)
         return;
     }
     const spd_info_t *s = &s_spd_cur->info;
-    char buf[256], buf2[96];
+    char buf[256];
     int code = w->spd_prof_map[w->spd_prof_sel];
 
     if (code == 0) {
@@ -770,8 +770,6 @@ static void spd_fill_profile_grid(app_widgets_t *w)
                      t->cl_min ? (snprintf(buf, sizeof(buf), "%u – %u (even)",
                                            t->cl_min, t->cl_max), buf) : "N/A");
         grid_row_txt(g, &r, "tAA", PS(buf,  sizeof(buf),  t->taa_ps,  tck));
-        grid_row_txt(g, &r, "tRCD", PS(buf2, sizeof(buf2), t->trcd_ps, tck));
-        (void)buf2;
         grid_row_txt(g, &r, "tRCD", PS(buf,  sizeof(buf),  t->trcd_ps, tck));
         grid_row_txt(g, &r, "tRP", PS(buf,  sizeof(buf),  t->trp_ps,  tck));
         grid_row_txt(g, &r, "tRAS", PS(buf,  sizeof(buf),  t->tras_ps, tck));

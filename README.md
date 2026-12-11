@@ -1,22 +1,6 @@
 <h1 align="center">TuxTimings</h1>
 
-### Screenshots
-
-**Zen 5 / DDR5 memory timings**
-
-<img src="screenshot.png" alt="DDR5 timings" width="720">
-
-**DDR5 controller configuration and electrical settings**
-
-<img src="screenshot-ddr5-config.png" alt="DDR5 electrical settings" width="720">
-
-**DDR5 SPD contents with JEDEC / XMP 3.0 / EXPO profiles**
-
-<img src="screenshot-spd.png" alt="SPD profiles" width="720">
-
-**CPU monitoring, voltages, temperatures and fan labels**
-
-<img src="screenshot-cpu.png" alt="CPU monitoring" width="720">
+![TuxTimings](screenshot.png "TuxTimings")
 
 ### Supported CPUs
 

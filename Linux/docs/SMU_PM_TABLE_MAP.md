@@ -1283,6 +1283,9 @@ alone does not imply a fused slot outside the strict 0x380905 layout.
 | SVI3 SOC Power | 54 | 0x0D8 | 1 | **confirmed** | SRC_RAP7700 |
 | SVI3 MISC Current | 58 | 0x0E8 | 1 | **confirmed** | SRC_RAP7700 |
 | SVI3 MISC Power | 59 | 0x0EC | 1 | **confirmed** | SRC_RAP7700 |
+| SVI3 VDD VRM Temp | 50 | 0x0C8 | 1 | CANDIDATE | SRC_RAP7700 |
+| SVI3 SOC VRM Temp | 55 | 0x0DC | 1 | CANDIDATE | SRC_RAP7700 |
+| SVI3 MISC VRM Temp | 60 | 0x0F0 | 1 | CANDIDATE | SRC_RAP7700 |
 | UCLK | 74 | 0x128 | 1 | documented | SRC_ZS, "published ZS order; 2:1 untested" |
 | MCLK | 78 | 0x138 | 1 | documented | SRC_ZS, "published ZS order; 2:1 untested" |
 | CLDO_VDDP | 268 | 0x430 | 1 | documented | SRC_ZS " (0x430); " SRC_TX " 1.0.6" |
@@ -1309,7 +1312,7 @@ Sources: https://github.com/Death4two/TuxTimings/issues/6 and https://github.com
 
 Residency: in both snapshots, lanes 333+n + 341+n + 349+n sum to 100% within rounding for all eight cores. In issue #13, 349–356 are nonzero (0.018–60.148%), whereas 357–364 remain zero. This corroborates the corrected third-block index 349 (0x574). The individual CC1/CC6 labels remain source-documented, not empirically distinguished.
 
-SVI3: indices 49/54/59 equal 20/21/22 respectively in both snapshots. SoC and MISC power agree with measured voltage times current to within 0.001 W; VDD within 2%. Enable these native power fields and MISC current 58 for exact version 0x00540104 only. Confidence here refers to numeric cross-field corroboration from public hardware snapshots, not independent instrumentation or full platform validation. Other Raphael layouts are unchanged. In the PR branch these additional rail fields are debug-only until the later SVI3 GUI backend is integrated.
+SVI3: indices 49/54/59 equal 20/21/22 respectively in both snapshots. SoC and MISC power agree with measured voltage times current to within 0.001 W; VDD within 2%. Enable these native power fields and MISC current 58 for exact version 0x00540104 only. Confidence here refers to numeric cross-field corroboration from public hardware snapshots, not independent instrumentation or full platform validation. Other Raphael layouts are unchanged. In this fork, the additional rail fields are decoded and displayed; the VRM temperature candidates are explicitly marked unverified.
 
 | Index | Issue #6 | Issue #13 | Interpretation |
 |---:|---:|---:|---|
@@ -1325,7 +1328,7 @@ SVI3: indices 49/54/59 equal 20/21/22 respectively in both snapshots. SoC and MI
 | 381–388 | 0.039–0.717 | 0.129–0.656 | Unknown per-core block |
 | 389–396 | 28.3–385.3 | 21.2–206.5 | Unknown per-core block |
 
-Temperature, Fmax and unknown blocks remain candidates only. UCLK/MCLK remain ambiguous (74 and 78 both 3100 MHz in both snapshots). FCLK changes from 1860 to 2000 MHz. SoC setpoint versus measured rail and VDDP 268/269 remain unresolved. Next: collect PM Profiler workload report and independent temperature/clock readings; use 2:1 memory controller configuration if available.
+At the time of these two snapshots, temperature, Fmax and unknown blocks were candidates; the controlled cross-audit below subsequently supports documented Fmax. The snapshots alone cannot distinguish UCLK/MCLK (74 and 78 both 3100 MHz); the published ordering is retained. FCLK changes from 1860 to 2000 MHz. These snapshots alone cannot resolve SoC setpoint versus measured rail or VDDP 268/269. Next: collect PM Profiler workload report and independent temperature/clock readings; use 2:1 memory controller configuration if available.
 
 
 #### Controlled profiler cross-audit (2026-12-03)
@@ -1339,10 +1342,6 @@ Source: [issue #6 profiler archive](https://github.com/user-attachments/files/35
 - 20=49, 21=54, 22=59 exactly in all 448 samples. SoC V*I error <=0.037%; MISC <=0.0012%. VDD median relative error <0.026%, transient maximum 29.48%; not independent instrumentation.
 - 26 tracks PPT (r >0.9989) and equals sum(20..23)+2 W within 0.00016 W. Documented socket power, not RAPL-confirmed. 365..372 fixed near 5.35 GHz. EDC 61=150 is a candidate only.
 - 74=78=3100 MHz in both runs; 268=0.94717 V and 269 approximately 0.85 V. No 2:1 or voltage sweep: do not promote UCLK/MCLK or VDDP. FCLK matches capture header (2000 MHz).
-| SVI3 VDD Power | 49 | 0x0C4 | 1 | **confirmed** | SRC_RAP7700 |
-| SVI3 SOC Power | 54 | 0x0D8 | 1 | **confirmed** | SRC_RAP7700 |
-| SVI3 MISC Current | 58 | 0x0E8 | 1 | **confirmed** | SRC_RAP7700 |
-| SVI3 MISC Power | 59 | 0x0EC | 1 | **confirmed** | SRC_RAP7700 |
 
 ### `0x00540105` — Raphael Single-CCD / Dragon Range
 

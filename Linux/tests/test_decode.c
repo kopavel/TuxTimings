@@ -959,8 +959,229 @@ static void test_all_legacy_core_maps(void)
     }
 }
 
+static void test_partial_umc_config(void)
+{
+    umc_raw_regs_t raw = {0};
+    dram_channel_t d = {0};
+    raw.dimm0_config = 1;
+    raw.reg284 = UINT32_MAX;
+    umc_regs_decode(&raw, true, &d);
+    EXPECT(d.present && d.has_dimm[0], "optional Nitro failure preserves DIMM presence");
+    EXPECT(!d.has_config, "invalid DDR5 config not presented as valid");
+    memset(&d, 0, sizeof(d));
+    umc_regs_decode(&raw, false, &d);
+    EXPECT(d.present && d.has_config, "DDR5-only failure irrelevant on DDR4");
+    memset(&d, 0, sizeof(d));
+    raw.rank0_mask[0] = UINT32_MAX;
+    umc_regs_decode(&raw, true, &d);
+    EXPECT(d.present && !d.has_ranks, "unknown rank not mistaken for absent DIMM");
+}
+
+static void test_rejected_legacy_mappings(void)
+{
+    float t[1024] = {0};
+    smu_metrics_t normal, uv;
+    const uint32_t vermeer[] = {0x380804,0x380805,0x380904,0x380905};
+    t[1]=45; t[11]=48; t[269]=1.05f;
+    for (unsigned i=0;i<sizeof(vermeer)/sizeof(vermeer[0]);i++) {
+        pm_table_read_unverified(vermeer[i],t,1024,&uv);
+        EXPECT(uv.ppt_w==0 && !uv.has_iod_hotspot,"rejected Vermeer scalar %x",vermeer[i]);
+    }
+    pm_table_read_unverified(0x240803,t,1024,&uv);
+    EXPECT(!uv.has_iod_hotspot,"rejected Matisse IOD dual");
+    pm_table_read_unverified(0x240903,t,1024,&uv);
+    EXPECT(!uv.has_iod_hotspot,"rejected Matisse IOD single");
+    pm_table_read_unverified(0x620105,t,1024,&uv);
+    EXPECT(uv.vddp==0,"rejected Granite single VDDP");
+    t[3]=45; t[275]=1.1f; t[82]=1.2f;
+    pm_table_read_unverified(0x540005,t,1024,&uv);
+    EXPECT(uv.ppt_w==0 && uv.vid==0 && uv.vsoc==0,"no legacy fallback for new Raphael layout");
+    memset(t,0,sizeof(t));
+    t[74]=1500; t[78]=3000; t[268]=0.95f; t[269]=1.15f;
+    pm_table_read(0x540104,t,1024,8,&normal);
+    EXPECT(normal.uclk_mhz==1500 && normal.mclk_mhz==3000,"Raphael 2:1 clock ordering");
+    EXPECT(fabsf(normal.vddp-0.95f)<0.001f,"Raphael corrected VDDP");
+}
+
+static void test_cross_audit_offsets(void)
+{
+    float table[2048] = {0};
+    smu_metrics_t m;
+    const struct { uint32_t version; int f,u,m; } clocks[] = {
+        {0x5C0002,101,106,111},{0x5C0003,101,106,111},
+        {0x5C0102,101,106,111},{0x5C0103,101,106,111},
+        {0x5C0202,101,106,111},{0x5C0203,103,108,113},
+        {0x5C0302,101,106,111},{0x5C0303,103,108,113},
+        {0x5C0402,103,108,113},{0x5C0403,103,108,113},
+        {0x240503,48,50,51},{0x240603,48,50,51},{0x240703,48,50,51}
+    };
+    for (unsigned i=0;i<sizeof(clocks)/sizeof(clocks[0]);i++) {
+        memset(table,0,sizeof(table));
+        table[clocks[i].f]=1800; table[clocks[i].u]=1500; table[clocks[i].m]=3000;
+        pm_table_read(clocks[i].version,table,2048,8,&m);
+        EXPECT(m.fclk_mhz==1800 && m.uclk_mhz==1500 && m.mclk_mhz==3000,
+               "ZS exact clock offsets %x",clocks[i].version);
+    }
+    memset(table,0,sizeof(table));
+    table[474]=0.95f; table[477]=1.05f; table[110]=1.1f; table[111]=1.2f;
+    pm_table_read(0x4C0008,table,2048,8,&m);
+    EXPECT(fabsf(m.vddp-0.95f)<0.001f && fabsf(m.vsoc-1.1f)<0.001f,"Phoenix 0008 exact rails");
+    pm_table_read(0x4C0009,table,2048,8,&m);
+    EXPECT(fabsf(m.vddp-1.05f)<0.001f && fabsf(m.vsoc-1.2f)<0.001f,"Phoenix 0009 exact rails");
+}
+
+static void test_audited_rail_offsets(void)
+{
+    const struct { uint32_t version; int soc, vddp; } cases[] = {
+        {0x380804, 45, 137},
+        {0x380805, 45, 137},
+        {0x380904, 45, 137},
+        {0x380905, 45, 137},
+        {0x240803, 45, 125},
+        {0x240903, 45, 125},
+        {0x400005, 103, 565},
+        {0x370003, 102, 529},
+        {0x370004, 102, 529},
+        {0x370005, 102, 539},
+        {0x540004, 52, 268},
+    };
+    float table[1024];
+    smu_metrics_t normal;
+    for (unsigned i=0;i<sizeof(cases)/sizeof(cases[0]);i++) {
+        memset(table,0,sizeof(table));
+        table[cases[i].soc]=1.15f;
+        table[cases[i].vddp]=0.95f;
+        pm_table_read(cases[i].version,table,1024,8,&normal);
+        EXPECT(fabsf(normal.vsoc-1.15f)<0.001f,"audited VSOC %x",cases[i].version);
+        EXPECT(fabsf(normal.vddp-0.95f)<0.001f,"audited VDDP %x",cases[i].version);
+    }
+}
+
+static void test_raphael_profile_registry(void)
+{
+    const pm_layout_t *L = pm_layout_lookup(0x540104);
+    const int metrics[] = {PM_M_CORE_VOLTAGE, PM_M_CORE_TEMP, PM_M_CORE_CLK,
+        PM_M_CORE_EFF_CLK, PM_M_CORE_C0};
+    const int bases[] = {301,309,317,325,333};
+    for (unsigned j=0;j<sizeof(metrics)/sizeof(metrics[0]);j++) {
+        bool found=false;
+        for (size_t i=0;i<L->field_count;i++) {
+            const pm_field_t *f=&L->fields[i];
+            if (f->metric==metrics[j] && f->index==bases[j] &&
+                f->count==8 && f->confidence==PM_CONFIRMED) found=true;
+        }
+        EXPECT(found,"profile validated block %d",bases[j]);
+    }
+    float table[426]={0};
+    smu_metrics_t normal, uv;
+    table[26]=88; table[61]=150;
+    pm_table_read(0x540104,table,426,8,&normal);
+    pm_table_read_unverified(0x540104,table,426,&uv);
+    EXPECT(normal.has_socket_power && normal.package_power_w==88,"Raphael socket power 26");
+    EXPECT(!normal.has_edc_limit && !uv.has_edc_limit,"EDC candidate not promoted");
+}
+
+static void test_registry_invariants(void)
+{
+    EXPECT(pm_layout_count() == 85, "expected registry coverage");
+    for (int i=0;i<pm_layout_count();i++) {
+        const pm_layout_t *L=pm_layout_at(i);
+        EXPECT(L && pm_layout_lookup(L->version)==L,"unique version at %d",i);
+        if (!L) continue;
+        for (size_t j=0;j<L->field_count;j++) {
+            const pm_field_t *f=&L->fields[j];
+            EXPECT(f->count>0 && f->stride>0 &&
+                   ((size_t)f->index+(f->count-1u)*f->stride+1u)*sizeof(float)<=L->size_bytes,
+                   "field bounds %x metric %u",L->version,f->metric);
+            EXPECT(f->confidence<=PM_REJECTED && f->metric<PM_M__COUNT &&
+                   f->source && f->source[0],"field provenance %x metric %u",L->version,f->metric);
+            if (f->confidence!=PM_CONFIRMED && f->confidence!=PM_SOURCE_DOCUMENTED) continue;
+            for (size_t k=j+1;k<L->field_count;k++) {
+                const pm_field_t *g=&L->fields[k];
+                if (g->metric!=f->metric) continue;
+                EXPECT(g->confidence!=PM_CONFIRMED && g->confidence!=PM_SOURCE_DOCUMENTED,
+                       "duplicate trusted metric %x/%u",L->version,f->metric);
+            }
+        }
+    }
+}
+
+static void test_remaining_conflicts(void)
+{
+    const pm_layout_t *L = pm_layout_lookup(0x380905);
+    int rejected=0;
+    for (size_t i=0;i<L->field_count;i++) {
+        const pm_field_t *f=&L->fields[i];
+        if ((f->metric==PM_M_PPT_CURRENT || f->metric==PM_M_IOD_HOTSPOT) &&
+            f->confidence==PM_REJECTED) rejected++;
+    }
+    EXPECT(rejected==2,"exact Vermeer rejected identities");
+    float table[1024]={0};
+    smu_metrics_t normal, uv;
+    table[61]=1.05f;
+    pm_table_read(0x1E0004,table,1024,4,&normal);
+    pm_table_read_unverified(0x1E0004,table,1024,&uv);
+    EXPECT(normal.vcore==0 && uv.vcore==0,"Raven ambiguous VCORE excluded");
+    memset(table,0,sizeof(table));
+    for (int j=0;j<8;j++) {
+        table[147+j]=2.0f;
+        table[155+j]=1.0f;
+        table[163+j]=40.0f;
+        table[187+j]=3.5f;
+    }
+    int refused=0;
+    pm_table_decode(0x240803,table,1024,16,&normal,&refused);
+    EXPECT(refused && normal.core_voltages_count==0 && normal.core_clocks_count==0,
+           "Matisse dual CCD refuses undocumented geometry");
+}
+
+static void test_alternative_table_sizes(void)
+{
+    static const struct { uint32_t version; int bytes; } cases[] = {
+        {0x1e0001, 0x568},
+        {0x1e0003, 0x578},
+        {0x370000, 0x794},
+        {0x370001, 0x884},
+        {0x370002, 0x88c},
+        {0x370003, 0x8ac},
+        {0x370004, 0x8ac},
+        {0x5d0009, 0xd54},
+        {0x5d000b, 0xd54},
+    };
+    float table[1024] = {0};
+    smu_metrics_t m;
+    for (size_t i=0; i<sizeof(cases)/sizeof(cases[0]); i++) {
+        const pm_layout_t *L = pm_layout_lookup(cases[i].version);
+        EXPECT(L != NULL, "alternate table layout exists");
+        if (!L) continue;
+        int idx = -1;
+        for (size_t j=0; j<L->field_count; j++)
+            if (L->fields[j].metric == PM_M_FCLK &&
+                L->fields[j].confidence == PM_SOURCE_DOCUMENTED) idx=L->fields[j].index;
+        EXPECT(idx >= 0 && idx < cases[i].bytes/4, "FCLK in alternate table");
+        if (idx < 0 || idx >= cases[i].bytes/4) continue;
+        memset(table,0,sizeof(table));
+        table[idx]=1600.0f;
+        EXPECT(pm_table_decode(cases[i].version,table,cases[i].bytes/4,0,&m,NULL)==L,
+               "alternate size accepted");
+        EXPECT(m.fclk_mhz==1600.0f,"in-bounds FCLK survives size disagreement");
+        pm_table_decode(cases[i].version,table,idx,0,&m,NULL);
+        EXPECT(m.fclk_mhz==0.0f,"out-of-bounds FCLK absent");
+    }
+    const pm_layout_t *vg=pm_layout_lookup(0x3f0000);
+    EXPECT(vg && vg->core_slots==4 && vg->max_cores==4,"Van Gogh physical topology");
+}
+
 int main(void)
 {
+    test_partial_umc_config();
+    test_rejected_legacy_mappings();
+    test_cross_audit_offsets();
+    test_audited_rail_offsets();
+    test_raphael_profile_registry();
+    test_registry_invariants();
+    test_remaining_conflicts();
+    test_alternative_table_sizes();
     test_all_legacy_core_maps();
     test_all_legacy_scalar_maps();
     test_pm_unverified_legacy();

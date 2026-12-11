@@ -28,7 +28,7 @@ static const char *css_data =
     "notebook { background: transparent; }\n"
     "notebook > header { background: transparent; border-bottom: 1px solid #30363D; }\n"
     "notebook > header > tabs > tab { color: #8B949E; background: transparent; padding: 6px 16px; font-size: 0.9em; }\n"
-    "notebook > header > tabs > tab:checked { color: #E6EDF3; border-bottom: 2px solid #3FB950; box-shadow: inset 0 4px #15539E; }\n"
+    "notebook > header > tabs > tab:checked { color: #E6EDF3; border-bottom: 2px solid #3FB950; }\n"
     "notebook > stack { background: transparent; }\n"
     /* Themes (notably light Adwaita, which GTK falls back to when running
      * as root without access to the user's color-scheme preference) paint
@@ -48,14 +48,7 @@ static const char *css_data =
     "button { background-color: #21262D; color: #E6EDF3; border: 1px solid #30363D; border-radius: 6px; padding: 4px 12px; font-size: 0.85em; }\n"
     "button:hover { background-color: #30363D; }\n"
     "button:active, button:checked { background-color: #30363D; }\n"
-    "button:disabled { opacity: 0.4; }\n"
-    /* Explicit child colors keep native labels legible, including backdrop. */
-    "notebook > header > tabs > tab label { color: #8B949E; }\n"
-    "notebook > header > tabs > tab:checked label { color: #E6EDF3; }\n"
-    "dropdown > button:not(:disabled) label, dropdown > popover row label { color: #E6EDF3; }\n"
-    "dropdown > popover row image { color: #3FB950; }\n"
-    /* Prevent negative minimum sizes in compact scrollbars. */
-    "scrollbar slider { min-width: 8px; min-height: 8px; margin: 0; }\n";
+    "button:disabled { opacity: 0.4; }\n";
 
 static void load_css(void)
 {
@@ -68,14 +61,22 @@ static void load_css(void)
     g_object_unref(provider);
 }
 
+/* The UI is a fixed dark design. Ask GTK for the dark theme variant so
+ * stock widgets (popovers, text views, scrollbars) match it, even when
+ * running as root where the desktop's color-scheme preference is unreadable. */
 static void prefer_dark_theme(void)
 {
-    /* Match the fork's TuxTimings Original theme, including the native
-     * GTK decorations inherited from the desktop theme. */
     GtkSettings *settings = gtk_settings_get_default();
     if (!settings) return;
-    gtk_settings_reset_property(settings, "gtk-theme-name");
-    g_object_set(settings, "gtk-application-prefer-dark-theme", TRUE, NULL);
+    GObjectClass *klass = G_OBJECT_GET_CLASS(settings);
+    GParamSpec *ps = g_object_class_find_property(klass, "gtk-interface-color-scheme");
+    if (ps && (ps->flags & G_PARAM_WRITABLE)) {
+        g_object_set(settings, "gtk-interface-color-scheme", 2 /* GTK_INTERFACE_COLOR_SCHEME_DARK */, NULL);
+        return;
+    }
+    ps = g_object_class_find_property(klass, "gtk-application-prefer-dark-theme");
+    if (ps && (ps->flags & G_PARAM_WRITABLE))
+        g_object_set(settings, "gtk-application-prefer-dark-theme", TRUE, NULL);
 }
 
 /* ── HiDPI fix for running elevated via pkexec ──────────────────────────
@@ -1963,11 +1964,11 @@ static void on_activate(GtkApplication *app, gpointer user_data)
     /* GTK resets LC_NUMERIC; force C locale for dot decimal separators */
     setlocale(LC_NUMERIC, "C");
 
-    prefer_dark_theme();
     load_css();
 
     /* Undo the font-DPI doubling that occurs when elevated on Wayland */
     fix_elevated_wayland_dpi();
+    prefer_dark_theme();
 
     /* Window */
     w->window = gtk_application_window_new(app);

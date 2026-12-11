@@ -753,7 +753,7 @@ static void spd_fill_profile_grid(app_widgets_t *w)
         return;
     }
     const spd_info_t *s = &s_spd_cur->info;
-    char buf[256];
+    char buf[256], buf2[96];
     int code = w->spd_prof_map[w->spd_prof_sel];
 
     if (code == 0) {

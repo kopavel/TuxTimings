@@ -46,7 +46,8 @@ static void pm_dump_emit(void *ctx, const char *fmt, ...)
 static int load_module(const char *module, const char *parameter)
 {
     const char *mp = access("/usr/bin/modprobe", X_OK) == 0 ? "/usr/bin/modprobe" :
-                     access("/sbin/modprobe", X_OK) == 0 ? "/sbin/modprobe" : NULL;
+                     access("/sbin/modprobe", X_OK) == 0 ? "/sbin/modprobe" :
+                     access("/usr/sbin/modprobe", X_OK) == 0 ? "/usr/sbin/modprobe" : NULL;
     if (!mp) return 0;
     pid_t pid = fork();
     if (pid < 0) return 0;
@@ -1624,17 +1625,11 @@ void backend_read_summary(system_summary_t *out)
         if (s_modules[i].clock_speed_mhz > max_cfg)
             max_cfg = s_modules[i].clock_speed_mhz;
     }
-    if (out->memory.type == MEM_DDR4) {
-        /* For DDR4, prefer SMN-derived effective MT/s; fall back to dmidecode. */
-        if (mem_freq <= 0.0f && max_cfg > 0)
-            mem_freq = (float)max_cfg;
-    } else {
-        /* Non-DDR4: prefer timing-derived hint, else fall back to MCLK MHz. */
-        if (mem_freq == 0 && out->metrics.mclk_mhz > 0)
-            mem_freq = out->metrics.mclk_mhz;
-        else if (mem_freq <= 0.0f && max_cfg > 0)
-            mem_freq = (float)max_cfg;
-    }
+    if (mem_freq <= 0.0f && max_cfg > 0)
+        mem_freq = (float)max_cfg;
+    if (mem_freq <= 0.0f && out->memory.type != MEM_DDR4 &&
+        out->metrics.mclk_mhz > 0)
+        mem_freq = 2.0f * out->metrics.mclk_mhz;
     out->memory.frequency = mem_freq;
     read_total_memory(out->memory.total_capacity, sizeof(out->memory.total_capacity));
 
@@ -1668,6 +1663,7 @@ static void rmmod_module(const char *rm, const char *module)
 
 void backend_cleanup(void)
 {
+    dram_smn_close();
     const char *rm = access("/usr/bin/rmmod", X_OK) == 0 ? "/usr/bin/rmmod" :
                      access("/sbin/rmmod",    X_OK) == 0 ? "/sbin/rmmod"    :
                                                            "/usr/bin/rmmod";
@@ -2364,9 +2360,9 @@ char *backend_read_system_report(unsigned sections)
         report_number(v[2], sizeof(v[2]), i < m->core_voltages_count, m->core_voltages[i], 3);
         report_number(v[3], sizeof(v[3]), i < m->core_power_count, m->core_power_w[i], 2);
         report_number(v[4], sizeof(v[4]), i < m->core_temps_count, m->core_temps_c[i], 1);
-        report_number(v[5], sizeof(v[5]), i < m->core_res_count, m->core_c0_pct[i], 2);
-        report_number(v[6], sizeof(v[6]), i < m->core_res_count, m->core_cc1_pct[i], 2);
-        report_number(v[7], sizeof(v[7]), i < m->core_res_count, m->core_cc6_pct[i], 2);
+        report_number(v[5], sizeof(v[5]), i < m->core_c0_count, m->core_c0_pct[i], 2);
+        report_number(v[6], sizeof(v[6]), i < m->core_cc1_count, m->core_cc1_pct[i], 2);
+        report_number(v[7], sizeof(v[7]), i < m->core_cc6_count, m->core_cc6_pct[i], 2);
         REPORT("C%-4d %9s %9s %9s %9s %9s %8s %8s %8s\n", i,
                v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7]);
     }

@@ -1661,9 +1661,10 @@ static void rmmod_module(const char *rm, const char *module)
 
 void backend_cleanup(void)
 {
+    dram_smn_close();
     const char *rm = access("/usr/bin/rmmod", X_OK) == 0 ? "/usr/bin/rmmod" :
                      access("/sbin/rmmod",    X_OK) == 0 ? "/sbin/rmmod"    :
-                                                           "/usr/bin/rmmod";
+                                                           "/usr/sbin/rmmod";
 
     /* Use fork+execl: safe from both normal exit and signal handlers.
      * system()/popen() are not async-signal-safe and silently fail in signals. */

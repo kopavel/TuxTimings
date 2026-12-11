@@ -179,9 +179,12 @@ void umc_regs_decode(const umc_raw_regs_t *raw, bool is_ddr5, dram_channel_t *d)
     /* ── Topology: DIMM presence + rank (MemoryConfig.ReadChannelsNoLock) ──
      * UMC_D_INTERLEAVE_RDMAP_CHANNEL0 + 0x1C0 bit 19 == 0 -> channel enabled;
      * UMC_D_CHIP_SEL_DDR_CHANNEL + 0x00/0x08 bit 0 -> DIMM0/DIMM1 installed. */
-    bool channel_en = (bit_slice(raw->enabled, 19, 19) == 0);
-    d->has_dimm[0] = (raw->dimm0_config & 1u) != 0;
-    d->has_dimm[1] = (raw->dimm1_config & 1u) != 0;
+    bool channel_en = raw->enabled != UINT32_MAX &&
+                      (bit_slice(raw->enabled, 19, 19) == 0);
+    d->has_dimm[0] = raw->dimm0_config != UINT32_MAX &&
+                     (raw->dimm0_config & 1u) != 0;
+    d->has_dimm[1] = raw->dimm1_config != UINT32_MAX &&
+                     (raw->dimm1_config & 1u) != 0;
     d->present = channel_en && (d->has_dimm[0] || d->has_dimm[1]);
 
     if (is_ddr5) {

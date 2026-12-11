@@ -145,6 +145,19 @@ static void test_absent_channel(void)
     umc_regs_decode(&raw, true, &d);
     EXPECT(!d.present, "channel must be absent");
     EXPECT(!d.has_config, "no config decoded for absent channel");
+
+    memset(&d, 0, sizeof(d));
+    raw.enabled = 0;
+    raw.dimm0_config = UINT32_MAX;
+    raw.dimm1_config = UINT32_MAX;
+    umc_regs_decode(&raw, true, &d);
+    EXPECT(!d.present && !d.has_dimm[0] && !d.has_dimm[1],
+           "all-ones DIMM sentinel is not presence");
+    memset(&d, 0, sizeof(d));
+    raw.enabled = UINT32_MAX;
+    raw.dimm0_config = 1;
+    umc_regs_decode(&raw, true, &d);
+    EXPECT(!d.present, "all-ones UMC enable sentinel is invalid");
 }
 
 static void test_bgs_sentinel(void)

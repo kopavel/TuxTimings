@@ -39,7 +39,7 @@ If your CPU family is not listed or shows incomplete readings, you can help by r
 > - Arch: `gtk4` + `gmp`  
 > - Debian/Ubuntu: `libgtk-4-dev` + `libgmp-dev`
 
-> **Note:** TuxTimings automatically loads `ryzen_smu` and `aod_voltages` on startup and unloads them on exit. No manual `modprobe` is needed.
+> **Note:** TuxTimings automatically loads `ryzen_smu` and `aod_voltages` on startup and unloads only modules it loaded itself on exit. No manual `modprobe` is needed.
 
 ### Fan speeds & board sensors
 
@@ -80,6 +80,8 @@ This uses the included PKGBUILD to build and install via pacman. The `aod-voltag
 sudo apt update
 
 # Runtime deps (needed to run/install the .deb)
+# Debian 13+ / Ubuntu 24.04+ / Mint 22+: pkexec
+# Older releases: replace pkexec with policykit-1
 sudo apt install -y libgtk-4-1 libgmp10 pkexec dmidecode kmod
 
 # Build deps (only needed if building from source / creating the .deb)
@@ -91,13 +93,17 @@ cd TuxTimings
 sudo apt install ./tuxtimings_*.deb
 ```
 
+The `.deb` contains the app only. For memory voltages and kernel-mode benchmarks,
+install the `aod-voltages` and `tuxbench` modules with `./install.sh` (requires
+DKMS and matching kernel headers).
+
 #### Any Linux (direct install)
 
 ```bash
 ./install.sh
 ```
 
-Builds from source and installs to `/opt/TuxTimings/` with a launcher at `/usr/bin/tuxtimings`, polkit policy, desktop file, and icon. Root privileges are requested automatically via sudo.
+Builds from source and installs to `/opt/TuxTimings/` with a launcher at `/usr/bin/tuxtimings`, polkit policy, desktop file, and icon. Root privileges are requested automatically via pkexec.
 
 #### Uninstall (direct install)
 

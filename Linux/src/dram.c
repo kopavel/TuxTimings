@@ -68,9 +68,10 @@ static uint32_t smn_read(uint32_t address, bool *ok)
         return 0;
     }
 
-    if (ok) *ok = true;
-    return (uint32_t)buf[0] | ((uint32_t)buf[1] << 8) |
-           ((uint32_t)buf[2] << 16) | ((uint32_t)buf[3] << 24);
+    uint32_t value = (uint32_t)buf[0] | ((uint32_t)buf[1] << 8) |
+                     ((uint32_t)buf[2] << 16) | ((uint32_t)buf[3] << 24);
+    if (ok) *ok = value != UINT32_MAX;
+    return value == UINT32_MAX ? 0 : value;
 }
 
 /* Upstream author's 1-arg reader API (his decoders below call it verbatim). */
@@ -388,6 +389,8 @@ void dram_read_channels(bool is_ddr5, float mem_speed_hint_mhz, float bclk_mhz,
         int fails = 0;
         read_umc_block(off, &d->raw, &fails);
         d->read_failures = fails;
+        /* An incomplete raw register block cannot establish channel data. */
+        if (fails) { (*chan_count)++; continue; }
 
         d->is_ddr5 = is_ddr5;
         umc_regs_decode(&d->raw, is_ddr5, d);

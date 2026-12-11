@@ -27,8 +27,8 @@ static const char *css_data =
     ".section-box { background-color: #161B22; border-radius: 6px; padding: 8px; }\n"
     "notebook { background: transparent; }\n"
     "notebook > header { background: transparent; border-bottom: 1px solid #30363D; }\n"
-    "notebook > header > tabs > tab { color: #8B949E; background: transparent; padding: 6px 16px; font-size: 0.9em; }\n"
-    "notebook > header > tabs > tab:checked { color: #E6EDF3; border-bottom: 2px solid #3FB950; }\n"
+    "notebook > header > tabs > tab { color: #8B949E; background: transparent; border-top: 2px solid transparent; padding: 6px 16px; font-size: 0.9em; }\n"
+    "notebook > header > tabs > tab:checked { color: #E6EDF3; border-top: 2px solid #3FB950; }\n"
     "notebook > stack { background: transparent; }\n"
     /* Themes (notably light Adwaita, which GTK falls back to when running
      * as root without access to the user's color-scheme preference) paint

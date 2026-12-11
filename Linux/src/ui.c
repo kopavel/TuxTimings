@@ -29,6 +29,7 @@ static const char *css_data =
     "notebook > header > tabs > tab { color: #8B949E; background: transparent; padding: 6px 16px; font-size: 0.9em; }\n"
     "notebook > header > tabs > tab:checked { color: #E6EDF3; border-bottom: 2px solid #3FB950; }\n"
     "notebook > stack { background: transparent; }\n"
+    "button, dropdown > button { background-image: none; box-shadow: none; text-shadow: none; }\n"
     "dropdown { background-color: #161B22; color: #E6EDF3; font-size: 0.9em; }\n"
     "dropdown > button { background-color: #161B22; background-image: none; box-shadow: none; color: #E6EDF3; border: 1px solid #30363D; }\n"
     /* Popover list */
@@ -45,6 +46,7 @@ static const char *css_data =
     "scrollbar slider { background-color: #30363D; border-radius: 4px; min-width: 6px; min-height: 6px; margin: 0; border-width: 0; }\n"
     "button { background-color: #21262D; background-image: none; box-shadow: none; color: #E6EDF3; border: 1px solid #30363D; border-radius: 6px; padding: 4px 12px; font-size: 0.85em; }\n"
     "button:hover { background-color: #30363D; background-image: none; }\n"
+    "button:active, button:checked { background-color: #30363D; }\n"
     "button:disabled { opacity: 0.4; }\n"
     /* RAM-tab sizing: original (readable) sizes; vertical fit comes from the
      * Timings/Config sub-tabs, not from shrinking text. */
@@ -56,11 +58,6 @@ static const char *css_data =
 
 static void load_css(void)
 {
-    /* Dark mode baseline so unstyled surfaces (popovers, tooltips, scrollbars,
-     * menu popups) come from Adwaita-dark instead of the light theme. */
-    g_object_set(gtk_settings_get_default(),
-                 "gtk-application-prefer-dark-theme", TRUE, NULL);
-
     GtkCssProvider *provider = gtk_css_provider_new();
     gtk_css_provider_load_from_string(provider, css_data);
     gtk_style_context_add_provider_for_display(
@@ -68,6 +65,21 @@ static void load_css(void)
         GTK_STYLE_PROVIDER(provider),
         GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(provider);
+}
+
+static void prefer_dark_theme(void)
+{
+    GtkSettings *settings = gtk_settings_get_default();
+    if (!settings) return;
+    GObjectClass *klass = G_OBJECT_GET_CLASS(settings);
+    GParamSpec *ps = g_object_class_find_property(klass, "gtk-interface-color-scheme");
+    if (ps && (ps->flags & G_PARAM_WRITABLE)) {
+        g_object_set(settings, "gtk-interface-color-scheme", 2 /* GTK_INTERFACE_COLOR_SCHEME_DARK */, NULL);
+        return;
+    }
+    ps = g_object_class_find_property(klass, "gtk-application-prefer-dark-theme");
+    if (ps && (ps->flags & G_PARAM_WRITABLE))
+        g_object_set(settings, "gtk-application-prefer-dark-theme", TRUE, NULL);
 }
 
 /* ── HiDPI fix for running elevated via pkexec ──────────────────────────
@@ -1950,6 +1962,7 @@ static void on_activate(GtkApplication *app, gpointer user_data)
 
     /* Undo the font-DPI doubling that occurs when elevated on Wayland */
     fix_elevated_wayland_dpi();
+    prefer_dark_theme();
 
     /* Window */
     w->window = gtk_application_window_new(app);

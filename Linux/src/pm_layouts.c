@@ -710,6 +710,9 @@ static const pm_field_t rembrandt_fields[] = {
     FA(PM_M_CORE_CLK,     240, 8, PM_U_GHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x3C0)"),
 };
 static const pm_field_t rembrandt_450005_fields[] = {
+    F0(PM_M_PPT_CURRENT, 3, PM_U_W, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX " 1.0.6"),
+    F0(PM_M_TCTL, 17, PM_U_C, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX " 1.0.6 / issue #10"),
+    F0(PM_M_VSOC, 114, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x1C8); " SRC_TX " 1.0.6"),
     F0(PM_M_FCLK, 428, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x6B0)"),
     F0(PM_M_UCLK, 429, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x6B4)"),
     F0(PM_M_MCLK, 430, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x6B8)"),

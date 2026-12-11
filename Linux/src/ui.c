@@ -2231,11 +2231,11 @@ static void refresh_ui(app_widgets_t *w)
         if (cnt > MAX_CORES) cnt = MAX_CORES;
         for (int i = 0; i < MAX_CORES; i++) {
             gboolean row = (i < cnt);
-            GtkWidget *cells[8] = { w->lbl_core_volt_lbl[i], w->lbl_core_t[i],
+            GtkWidget *cells[] = { w->lbl_core_volt_lbl[i], w->lbl_core_t[i],
                                     w->lbl_core_load[i],     w->lbl_core_freq[i],
                                     w->lbl_core_volt[i],     w->lbl_core_pw[i],
                                     w->lbl_core_c0[i],       w->lbl_core_cc1[i], w->lbl_core_cc6[i] };
-            for (int c = 0; c < 8; c++) gtk_widget_set_visible(cells[c], row);
+            for (size_t c = 0; c < G_N_ELEMENTS(cells); c++) gtk_widget_set_visible(cells[c], row);
             if (!row) continue;
             if (i < m->core_temps_count && m->core_temps_c[i] > 0.0f)
                 set_label_fmt(w->lbl_core_t[i], "%.1f\xC2\xB0""C",

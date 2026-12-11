@@ -69,6 +69,7 @@ Icon=tuxtimings
 Terminal=false
 Type=Application
 Categories=Utility;
+StartupWMClass=com.tuxtimings.app
 DESKTOP
 
     # Launcher script (handles env forwarding through pkexec)
@@ -78,15 +79,16 @@ if [ "$(id -u)" -eq 0 ]; then
     exec /opt/TuxTimings/bin/tuxtimings "$@"
 fi
 
-ENV_ARGS=""
+# HOME / XDG_CONFIG_HOME are deliberately not forwarded: the root process
+# would otherwise write root-owned cache files into the user's home.
+ARGS=()
 for VAR in DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR XAUTHORITY \
-           DBUS_SESSION_BUS_ADDRESS XDG_CONFIG_HOME HOME; do
-    eval VAL=\$$VAR
-    [ -n "$VAL" ] && ENV_ARGS="$ENV_ARGS --env-$VAR=$VAL"
+           DBUS_SESSION_BUS_ADDRESS TUXTIMINGS_AOD_RMP TUXTIMINGS_NCT_FORCE_ID; do
+    [ -n "${!VAR}" ] && ARGS+=("--env-$VAR=${!VAR}")
 done
-[ -n "$WAYLAND_DISPLAY" ] && ENV_ARGS="$ENV_ARGS --env-GDK_BACKEND=wayland"
+[ -n "$WAYLAND_DISPLAY" ] && ARGS+=("--env-GDK_BACKEND=wayland")
 
-exec pkexec /opt/TuxTimings/bin/tuxtimings $ENV_ARGS "$@"
+exec pkexec /opt/TuxTimings/bin/tuxtimings "${ARGS[@]}" "$@"
 LAUNCHER
 }
 

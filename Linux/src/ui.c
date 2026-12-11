@@ -30,51 +30,32 @@ static const char *css_data =
     "notebook > header > tabs > tab { color: #8B949E; background: transparent; padding: 6px 16px; font-size: 0.9em; }\n"
     "notebook > header > tabs > tab:checked { color: #E6EDF3; border-bottom: 2px solid #3FB950; }\n"
     "notebook > stack { background: transparent; }\n"
+    /* Themes (notably light Adwaita, which GTK falls back to when running
+     * as root without access to the user's color-scheme preference) paint
+     * buttons with background-image/box-shadow on top of background-color.
+     * Clear those so the dark palette below always applies. */
+    "button, dropdown > button { background-image: none; box-shadow: none; text-shadow: none; }\n"
     "dropdown { background-color: #161B22; color: #E6EDF3; font-size: 0.9em; }\n"
-    "dropdown > button { background-color: #161B22; background-image: none; box-shadow: none; color: #E6EDF3; border: 1px solid #30363D; }\n"
-    /* Popover list */
-    "popover { background-color: #161B22; background-image: none; color: #E6EDF3; border: 1px solid #30363D; }\n"
-    "popover > contents { background-color: #161B22; background-image: none; color: #E6EDF3; box-shadow: none; }\n"
-    "popover list, popover list row { background-color: #161B22; background-image: none; color: #E6EDF3; }\n"
-    "popover list row:hover { background-color: #21262D; background-image: none; color: #E6EDF3; }\n"
-    /* GtkDropDown uses a GtkListView, not a GtkListBox. Keep its popup
-     * visually consistent with the collapsed selector, including selected
-     * rows, checkmarks and the backdrop state. Only custom dark themes. */
-    "dropdown > popover { background: transparent; border: none; box-shadow: none; }\n"
-    "dropdown > popover > contents { background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 3px; box-shadow: none; }\n"
-    "dropdown > popover listview, dropdown > popover listview:backdrop { background: #161B22; color: #E6EDF3; }\n"
-    "dropdown > popover listview row, dropdown > popover listview row:backdrop "
-    "{ background: #161B22; color: #E6EDF3; border: none; border-radius: 4px; box-shadow: none; margin: 0; padding: 4px 8px; min-height: 0; }\n"
-    "dropdown > popover listview row:hover, dropdown > popover listview row:hover:backdrop "
-    "{ background: #21262D; color: #E6EDF3; }\n"
-    "dropdown > popover listview row:selected, dropdown > popover listview row:selected:backdrop, "
-    "dropdown > popover listview row:selected:hover, dropdown > popover listview row:selected:focus "
-    "{ background: #30363D; color: #E6EDF3; }\n"
-    "dropdown > popover listview row label, dropdown > popover listview row:backdrop label "
-    "{ color: #E6EDF3; font-size: 1em; font-weight: normal; margin: 0; padding: 0; }\n"
-    "dropdown > popover listview row image { color: #3FB950; }\n"
-    "popover list row:selected, popover list row:selected:focus, popover list row:selected:hover { background-color: #30363D; background-image: none; color: #E6EDF3; }\n"
-    "popover entry, dropdown > popover entry { background-color: #0D1117; background-image: none; color: #E6EDF3; border: 1px solid #30363D; box-shadow: none; }\n"
-    "dropdown > button arrow { color: #E6EDF3; }\n"
-    "popover > arrow { color: #161B22; background-color: #161B22; background-image: none; border-color: #30363D; }\n"
+    "dropdown > button { background-color: #161B22; color: #E6EDF3; border: 1px solid #30363D; border-radius: 6px; }\n"
+    "dropdown > button:hover, dropdown > button:checked { background-color: #21262D; }\n"
+    "dropdown arrow { color: #8B949E; }\n"
+    "popover > contents { background-color: #161B22; color: #E6EDF3; border: 1px solid #30363D; box-shadow: none; }\n"
+    "popover > arrow { background-color: #161B22; border-color: #30363D; }\n"
+    "popover listview, popover list { background: transparent; color: #E6EDF3; }\n"
+    "popover row { background: transparent; color: #E6EDF3; }\n"
+    "popover row:hover, popover row:selected { background-color: #30363D; }\n"
     "scrolledwindow { background: transparent; }\n"
-    "textview, textview text { background-color: #0D1117; background-image: none; color: #E6EDF3; }\n"
-    "scrollbar slider { background-color: #30363D; border-radius: 4px; min-width: 8px; min-height: 8px; margin: 0; border-width: 0; }\n"
-    "button { background-color: #21262D; background-image: none; box-shadow: none; color: #E6EDF3; border: 1px solid #30363D; border-radius: 6px; padding: 4px 12px; font-size: 0.85em; }\n"
-    "button:hover { background-color: #30363D; background-image: none; }\n"
+    "button { background-color: #21262D; color: #E6EDF3; border: 1px solid #30363D; border-radius: 6px; padding: 4px 12px; font-size: 0.85em; }\n"
+    "button:hover { background-color: #30363D; }\n"
+    "button:active, button:checked { background-color: #30363D; }\n"
     "button:disabled { opacity: 0.4; }\n"
-    /* Original appearance: fix foregrounds of native child labels without
-     * changing the notebook geometry or its normal-state decorations. */
-    "notebook > header > tabs > tab label, notebook > header > tabs > tab:backdrop label { color: #8B949E; }\n"
-    "notebook > header > tabs > tab:checked label, notebook > header > tabs > tab:checked:backdrop label { color: #E6EDF3; }\n"
-    "notebook > header > tabs > tab:backdrop { color: #8B949E; }\n"
-    "notebook > header > tabs > tab:checked:backdrop { color: #E6EDF3; }\n"
-    "button:not(:disabled) label, button:backdrop:not(:disabled), button:backdrop:not(:disabled) label { color: #E6EDF3; }\n"
-    "dropdown > button:not(:disabled) label, dropdown > button:backdrop:not(:disabled) label { color: #E6EDF3; }\n"
-    "dropdown > button { font-size: 1em; }\n"
-    "popover modelbutton, popover modelbutton label, popover modelbutton:backdrop label, "
-    "popover list row label, popover list row:backdrop label { color: #E6EDF3; }\n"
-    ;
+    /* Explicit child colors keep native labels legible, including backdrop. */
+    "notebook > header > tabs > tab label { color: #8B949E; }\n"
+    "notebook > header > tabs > tab:checked label { color: #E6EDF3; }\n"
+    "dropdown > button:not(:disabled) label, dropdown > popover row label { color: #E6EDF3; }\n"
+    "dropdown > popover row image { color: #3FB950; }\n"
+    /* Prevent negative minimum sizes in compact scrollbars. */
+    "scrollbar slider { min-width: 8px; min-height: 8px; margin: 0; }\n";
 
 static void load_css(void)
 {

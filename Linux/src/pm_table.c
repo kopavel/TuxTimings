@@ -352,11 +352,36 @@ void pm_table_read_unverified(uint32_t version, const float *table, int count,
             }
             continue;
         }
-        /* 0x540104 PPT is confirmed, not a legacy fallback. */
-        if (version == 0x540104 && f->metric == PM_M_PPT_CURRENT) continue;
-        /* Prefer the original TuxTimings mapping where alternatives exist. */
-        if (f->metric == PM_M_VDDP && version == 0x540104 && f->index != 269)
+        /* Legacy compatibility is limited to versions present before this PR.
+         * Known misidentifications remain in the debug registry only. */
+        switch (version) {
+        case 0x380804:
+        case 0x380805:
+        case 0x380904:
+        case 0x380905:
+        case 0x400005:
+        case 0x540104:
+        case 0x540004:
+        case 0x240903:
+        case 0x240803:
+        case 0x370003:
+        case 0x370005:
+        case 0x620205:
+        case 0x620105:
+        case 0x1E0004:
+        case 0x4C0009:
+            break;
+        default: continue;
+        }
+        if (version == 0x540104 && (f->metric == PM_M_PPT_CURRENT ||
+                                    f->metric == PM_M_VDDP)) continue;
+        if ((version == 0x380804 || version == 0x380805 ||
+             version == 0x380904 || version == 0x380905) &&
+            (f->metric == PM_M_PPT_CURRENT || f->metric == PM_M_IOD_HOTSPOT))
             continue;
+        if ((version == 0x240803 || version == 0x240903) &&
+            f->metric == PM_M_IOD_HOTSPOT) continue;
+        if (version == 0x620105 && f->metric == PM_M_VDDP) continue;
         switch (f->metric) {
         case PM_M_PPT_CURRENT: case PM_M_VID_AGG: case PM_M_VSOC:
         case PM_M_VDDP: case PM_M_UCLK: case PM_M_MCLK: case PM_M_IOD_HOTSPOT:

@@ -596,7 +596,7 @@ static void test_pm_unverified_legacy(void)
     pm_table_read(0x540104, t, 426, 8, &normal);
     pm_table_read_unverified(0x540104, t, 426, &uv);
     EXPECT(normal.ppt_w == 50.0f && uv.ppt_w == 0.0f, "confirmed PPT stays separate");
-    EXPECT(normal.vddp == 0.0f && fabsf(uv.vddp - 1.05f) < 0.001f, "legacy VDDP explicitly unverified");
+    EXPECT(fabsf(normal.vddp - 0.95f) < 0.001f && uv.vddp == 0.0f, "correct Raphael VDDP index 268; reject 269");
     EXPECT(normal.vid == 0.0f && fabsf(uv.vid - 1.2f) < 0.001f, "legacy VID explicitly unverified");
     pm_table_read_unverified(0x540104, t, 100, &uv);
     EXPECT(uv.vddp == 0.0f && uv.vid == 0.0f, "unverified bounds");
@@ -626,7 +626,7 @@ static void test_pm_unverified_legacy(void)
             EXPECT(fabsf(uv.core_voltages[j]-t[v+j]) < 0.001f, "legacy voltage %x lane %d", legacy[k].version,j);
             EXPECT(fabsf(uv.core_temps_c[j]-t[c+j]) < 0.001f, "legacy temperature %x lane %d", legacy[k].version,j);
         }
-        EXPECT(uv.ppt_w == 45.0f && fabsf(uv.vsoc-1.05f)<0.001f && uv.has_iod_hotspot && uv.iod_hotspot_c==40.0f, "legacy scalar %x", legacy[k].version);
+        EXPECT(uv.ppt_w == 0.0f && fabsf(uv.vsoc-1.05f)<0.001f && !uv.has_iod_hotspot, "legacy scalar %x", legacy[k].version);
         pm_table_read(legacy[k].version, t, 426, n, &normal);
         EXPECT(normal.core_voltages_count == 0 && normal.core_temps_count == 0, "legacy arrays isolated %x", legacy[k].version);
         pm_table_read_unverified(legacy[k].version, t, c+1, &uv);
@@ -635,7 +635,7 @@ static void test_pm_unverified_legacy(void)
     memset(t, 0, sizeof(t));
     t[11]=40.0f; t[44]=1.05f; t[125]=0.95f;
     pm_table_read_unverified(0x240903, t, 426, &uv);
-    EXPECT(uv.has_iod_hotspot && uv.iod_hotspot_c==40.0f && fabsf(uv.vsoc-1.05f)<0.001f && fabsf(uv.vddp-0.95f)<0.001f, "Matisse legacy scalars");
+    EXPECT(!uv.has_iod_hotspot && fabsf(uv.vsoc-1.05f)<0.001f && fabsf(uv.vddp-0.95f)<0.001f, "Matisse legacy scalars");
     memset(t, 0, sizeof(t));
     t[11] = 45.0f;
     pm_table_read(0x540004, t, 426, 16, &normal);
@@ -663,7 +663,6 @@ static void test_all_legacy_scalar_maps(void)
         bool unverified; const char *name;
     } cases[] = {
         /* VERMEER_380804 */
-        LEGACY_SCALAR(0x380804, 11, iod_hotspot_c, 45.0f, true),
         LEGACY_SCALAR(0x380804, 48, fclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x380804, 50, uclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x380804, 51, mclk_mhz, 1600.0f, false),
@@ -673,10 +672,8 @@ static void test_all_legacy_scalar_maps(void)
         LEGACY_SCALAR(0x380804, 139, vddg_ccd, 1.1f, false),
         LEGACY_SCALAR(0x380804, 40, vcore, 1.1f, false),
         LEGACY_SCALAR(0x380804, 10, vid, 1.1f, false),
-        LEGACY_SCALAR(0x380804, 1, ppt_w, 45.0f, true),
         LEGACY_SCALAR(0x380804, 29, package_power_w, 45.0f, false),
         /* VERMEER_380805 */
-        LEGACY_SCALAR(0x380805, 11, iod_hotspot_c, 45.0f, true),
         LEGACY_SCALAR(0x380805, 48, fclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x380805, 50, uclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x380805, 51, mclk_mhz, 1600.0f, false),
@@ -686,10 +683,8 @@ static void test_all_legacy_scalar_maps(void)
         LEGACY_SCALAR(0x380805, 139, vddg_ccd, 1.1f, false),
         LEGACY_SCALAR(0x380805, 39, vcore, 1.1f, false),
         LEGACY_SCALAR(0x380805, 10, vid, 1.1f, false),
-        LEGACY_SCALAR(0x380805, 1, ppt_w, 45.0f, true),
         LEGACY_SCALAR(0x380805, 29, package_power_w, 45.0f, false),
         /* VERMEER_380904 */
-        LEGACY_SCALAR(0x380904, 11, iod_hotspot_c, 45.0f, true),
         LEGACY_SCALAR(0x380904, 48, fclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x380904, 50, uclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x380904, 51, mclk_mhz, 1600.0f, false),
@@ -699,10 +694,8 @@ static void test_all_legacy_scalar_maps(void)
         LEGACY_SCALAR(0x380904, 139, vddg_ccd, 1.1f, false),
         LEGACY_SCALAR(0x380904, 40, vcore, 1.1f, false),
         LEGACY_SCALAR(0x380904, 10, vid, 1.1f, false),
-        LEGACY_SCALAR(0x380904, 1, ppt_w, 45.0f, true),
         LEGACY_SCALAR(0x380904, 29, package_power_w, 45.0f, false),
         /* VERMEER_380905 */
-        LEGACY_SCALAR(0x380905, 11, iod_hotspot_c, 45.0f, true),
         LEGACY_SCALAR(0x380905, 48, fclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x380905, 50, uclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x380905, 51, mclk_mhz, 1600.0f, false),
@@ -712,7 +705,6 @@ static void test_all_legacy_scalar_maps(void)
         LEGACY_SCALAR(0x380905, 139, vddg_ccd, 1.1f, false),
         LEGACY_SCALAR(0x380905, 39, vcore, 1.1f, false),
         LEGACY_SCALAR(0x380905, 10, vid, 1.1f, false),
-        LEGACY_SCALAR(0x380905, 1, ppt_w, 45.0f, true),
         LEGACY_SCALAR(0x380905, 1, package_power_w, 45.0f, false),
         /* CEZANNE_400005 */
         LEGACY_SCALAR(0x400005, 29, iod_hotspot_c, 45.0f, false),
@@ -733,7 +725,7 @@ static void test_all_legacy_scalar_maps(void)
         LEGACY_SCALAR(0x540104, 52, vsoc, 1.1f, false),
         LEGACY_SCALAR(0x540104, 259, vddg_iod, 1.1f, false),
         LEGACY_SCALAR(0x540104, 261, vddg_ccd, 1.1f, false),
-        LEGACY_SCALAR(0x540104, 269, vddp, 1.1f, true),
+        LEGACY_SCALAR(0x540104, 268, vddp, 1.1f, false),
         LEGACY_SCALAR(0x540104, 271, vcore, 1.1f, false),
         LEGACY_SCALAR(0x540104, 275, vid, 1.1f, true),
         LEGACY_SCALAR(0x540104, 3, ppt_w, 45.0f, false),
@@ -751,7 +743,6 @@ static void test_all_legacy_scalar_maps(void)
         LEGACY_SCALAR(0x540004, 275, vid, 1.1f, true),
         LEGACY_SCALAR(0x540004, 3, ppt_w, 45.0f, true),
         /* MATISSE_240903 */
-        LEGACY_SCALAR(0x240903, 11, iod_hotspot_c, 45.0f, true),
         LEGACY_SCALAR(0x240903, 48, fclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x240903, 50, uclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x240903, 51, mclk_mhz, 1600.0f, false),
@@ -763,7 +754,6 @@ static void test_all_legacy_scalar_maps(void)
         LEGACY_SCALAR(0x240903, 1, ppt_w, 45.0f, false),
         LEGACY_SCALAR(0x240903, 29, package_power_w, 45.0f, false),
         /* MATISSE_240803 */
-        LEGACY_SCALAR(0x240803, 11, iod_hotspot_c, 45.0f, true),
         LEGACY_SCALAR(0x240803, 48, fclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x240803, 50, uclk_mhz, 1600.0f, false),
         LEGACY_SCALAR(0x240803, 51, mclk_mhz, 1600.0f, false),
@@ -819,7 +809,6 @@ static void test_all_legacy_scalar_maps(void)
         LEGACY_SCALAR(0x620105, 83, vsoc, 1.1f, false),
         LEGACY_SCALAR(0x620105, 259, vddg_iod, 1.1f, true),
         LEGACY_SCALAR(0x620105, 261, vddg_ccd, 1.1f, true),
-        LEGACY_SCALAR(0x620105, 269, vddp, 1.1f, true),
         LEGACY_SCALAR(0x620105, 18, vcore, 1.1f, false),
         LEGACY_SCALAR(0x620105, 275, vid, 1.1f, true),
         LEGACY_SCALAR(0x620105, 3, ppt_w, 45.0f, false),
@@ -916,8 +905,35 @@ static void test_all_legacy_core_maps(void)
     }
 }
 
+static void test_rejected_legacy_mappings(void)
+{
+    float t[1024] = {0};
+    smu_metrics_t normal, uv;
+    const uint32_t vermeer[] = {0x380804,0x380805,0x380904,0x380905};
+    t[1]=45; t[11]=48; t[269]=1.05f;
+    for (unsigned i=0;i<sizeof(vermeer)/sizeof(vermeer[0]);i++) {
+        pm_table_read_unverified(vermeer[i],t,1024,&uv);
+        EXPECT(uv.ppt_w==0 && !uv.has_iod_hotspot,"rejected Vermeer scalar %x",vermeer[i]);
+    }
+    pm_table_read_unverified(0x240803,t,1024,&uv);
+    EXPECT(!uv.has_iod_hotspot,"rejected Matisse IOD dual");
+    pm_table_read_unverified(0x240903,t,1024,&uv);
+    EXPECT(!uv.has_iod_hotspot,"rejected Matisse IOD single");
+    pm_table_read_unverified(0x620105,t,1024,&uv);
+    EXPECT(uv.vddp==0,"rejected Granite single VDDP");
+    t[3]=45; t[275]=1.1f; t[82]=1.2f;
+    pm_table_read_unverified(0x540005,t,1024,&uv);
+    EXPECT(uv.ppt_w==0 && uv.vid==0 && uv.vsoc==0,"no legacy fallback for new Raphael layout");
+    memset(t,0,sizeof(t));
+    t[74]=1500; t[78]=3000; t[268]=0.95f; t[269]=1.15f;
+    pm_table_read(0x540104,t,1024,8,&normal);
+    EXPECT(normal.uclk_mhz==1500 && normal.mclk_mhz==3000,"Raphael 2:1 clock ordering");
+    EXPECT(fabsf(normal.vddp-0.95f)<0.001f,"Raphael corrected VDDP");
+}
+
 int main(void)
 {
+    test_rejected_legacy_mappings();
     test_all_legacy_core_maps();
     test_all_legacy_scalar_maps();
     test_pm_unverified_legacy();

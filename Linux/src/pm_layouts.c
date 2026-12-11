@@ -242,13 +242,9 @@ static const pm_field_t raphael_540004_fields[] = {
 
 static const pm_field_t raphael_single_fields[] = {
     RAPHAEL_GLOBALS,
-    F0C(PM_M_UCLK, 78, PM_U_MHZ, 1.0f, PM_CONFLICTED, SRC_TX,
-        "ZS 0x128/74=UCLK,0x138/78=MCLK; author swapped them (1:1 UCLK=2x? "
-        "indistinguishable at 1:1 — unresolved)"),
-    F0C(PM_M_MCLK, 74, PM_U_MHZ, 1.0f, PM_CONFLICTED, SRC_TX,
-        "see UCLK conflict"),
-    F0C(PM_M_VDDP, 269, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
-        "ZS CLDO_VDDP=0x430/268"),
+    F0(PM_M_UCLK, 74, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x128); " SRC_TX " 1.0.6"),
+    F0(PM_M_MCLK, 78, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x138); " SRC_TX " 1.0.6"),
+    F0(PM_M_VDDP, 268, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x430); " SRC_TX " 1.0.6"),
     F0(PM_M_VCORE, 271, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
     FA(PM_M_CORE_POWER,   293, 8, PM_U_W,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x494)"),
     FA(PM_M_CORE_VOLTAGE, 301, 8, PM_U_V,   1.0f, PM_SOURCE_DOCUMENTED, SRC_TX "; " SRC_ZM " (0x4B4)"),
@@ -278,8 +274,7 @@ static const pm_field_t raphael_540104_fields[] = {
         "published ZS order; 2:1 untested"),
     F0C(PM_M_MCLK, 78, PM_U_MHZ, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS,
         "published ZS order; 2:1 untested"),
-    F0C(PM_M_VDDP, 269, PM_U_V, 1.0f, PM_CONFLICTED, SRC_TX,
-        "ZS CLDO_VDDP=0x430/268"),
+    F0(PM_M_VDDP, 268, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_ZS " (0x430); " SRC_TX " 1.0.6"),
     F0(PM_M_VCORE, 271, PM_U_V, 1.0f, PM_SOURCE_DOCUMENTED, SRC_TX),
     FA(PM_M_CORE_POWER,   293, 8, PM_U_W,   1.0f, PM_SOURCE_DOCUMENTED, SRC_ZM " (0x494)"),
     FA(PM_M_CORE_VOLTAGE, 301, 8, PM_U_V,   1.0f, PM_SOURCE_DOCUMENTED, SRC_TX "; " SRC_ZM " (0x4B4)"),
@@ -791,7 +786,7 @@ static const pm_layout_t g_layouts[] = {
            "ZS + ZM + author agree on per-core; vsoc conflicted"),
     LAYOUT(0x540104, 0x6A8, "Raphael Single-CCD / Dragon Range", "Raphael",
            8, 8, raphael_540104_fields,
-           "published UCLK/MCLK order; VDDP index remains conflicted"),
+           "ZS UCLK/MCLK and VDDP offsets; upstream 1.0.6"),
     LAYOUT(0x540208, 0x8D0, "Raphael Dual-CCD rev", "Raphael",
            16, 16, raphael_540208_fields,
            "ZS clocks +4 bytes vs 540004; per-core bases not published for "
